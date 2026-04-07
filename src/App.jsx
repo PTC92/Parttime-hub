@@ -1,0 +1,22 @@
+import { Routes, Route, Navigate } from 'react-router-dom'
+import { useAuth } from './hooks/useAuth'
+import IntakeForm from './pages/IntakeForm'
+import LoginPage from './pages/LoginPage'
+import HubPage from './pages/HubPage'
+
+function ProtectedRoute({ children }) {
+  const { session, loading } = useAuth()
+  if (loading) return null
+  if (!session) return <Navigate to="/hub/login" replace />
+  return children
+}
+
+export default function App() {
+  return (
+    <Routes>
+      <Route path="/" element={<IntakeForm />} />
+      <Route path="/hub/login" element={<LoginPage />} />
+      <Route path="/hub" element={<ProtectedRoute><HubPage /></ProtectedRoute>} />
+    </Routes>
+  )
+}
