@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { supabase } from '../supabaseClient'
-import { REGIONS } from '../constants/regions'
+import { REGIONS, getParentRegion } from '../constants/regions'
 import { SPORTS } from '../constants/sports'
 import { AVAILABILITY_OPTIONS, DRIVING_OPTIONS, REFERRAL_SOURCES } from '../constants/options'
 import SuccessView from './SuccessView'
@@ -10,6 +10,9 @@ export default function IntakeForm() {
   const [submitted, setSubmitted] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [errors, setErrors] = useState({})
+  const [inboxEmail, setInboxEmail] = useState('')
+  const [inboxSending, setInboxSending] = useState(false)
+  const [inboxSent, setInboxSent] = useState(false)
 
   const [fname, setFname] = useState('')
   const [lname, setLname] = useState('')
@@ -21,7 +24,20 @@ export default function IntakeForm() {
   const [sportsBackground, setSportsBackground] = useState('')
   const [availability, setAvailability] = useState('')
   const [drivingDistance, setDrivingDistance] = useState('')
+  const [soldOnline, setSoldOnline] = useState('')
   const [referralSource, setReferralSource] = useState('')
+
+  async function sendInboxLink() {
+    if (!inboxEmail.trim() || inboxSending) return
+    setInboxSending(true)
+    await fetch('/api/send-inbox-link', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: inboxEmail.trim() }),
+    }).catch(() => {})
+    setInboxSending(false)
+    setInboxSent(true)
+  }
 
   function toggleSport(sport) {
     setSports(prev => prev.includes(sport) ? prev.filter(s => s !== sport) : [...prev, sport])
@@ -56,6 +72,7 @@ export default function IntakeForm() {
       availability,
       driving_distance: drivingDistance,
       sports_background: sportsBackground.trim(),
+      sold_online: soldOnline,
       referral_source: referralSource,
     })
 
@@ -65,45 +82,127 @@ export default function IntakeForm() {
       return
     }
 
+    // Send emails in background (don't block the success screen)
+    const parentRegion = getParentRegion(region)
+    fetch('/api/send-welcome', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ fname: fname.trim(), email: email.trim() }),
+    }).catch(() => {})
+
+    fetch('/api/notify-coordinator', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        fname: fname.trim(),
+        lname: lname.trim(),
+        email: email.trim(),
+        phone: phone.trim(),
+        region,
+        parentRegion,
+        sports,
+        availability,
+        drivingDistance,
+        sportsBackground: sportsBackground.trim(),
+        soldOnline,
+      }),
+    }).catch(() => {})
+
     setSubmitted(true)
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
   if (submitted) {
     return (
-      <div className={s.page}>
-        <div className={s.top}>
-          <div className={s.logo}><span className={s.logoDot} />SIDELINESWAP</div>
-          <span className={s.badge}>Staff Registration</span>
+      <>
+        <div className={s.heroWrap}>
+          <div className={s.heroInner}>
+            <div className={s.top}>
+              <div className={s.logo}><span className={s.logoDot} />SIDELINESWAP</div>
+              <span className={s.badge}>Staff Registration</span>
+            </div>
+          </div>
         </div>
-        <SuccessView />
-      </div>
+        <div className={s.page}>
+          <SuccessView />
+        </div>
+      </>
     )
   }
 
   return (
-    <div className={s.page}>
-      <div className={s.top}>
-        <div className={s.logo}><span className={s.logoDot} />SIDELINESWAP</div>
-        <span className={s.badge}>Staff Registration</span>
+    <>
+      <div className={s.heroWrap}>
+        <div className={s.heroInner}>
+          <div className={s.top}>
+            <div className={s.logo}><span className={s.logoDot} />SIDELINESWAP</div>
+            <span className={s.badge}>Staff Registration</span>
+          </div>
+
+          <div className={s.hero}>
+            <h1>Join the <span>team.</span></h1>
+            <p>We're looking for part-time Trade-In Event Assistants across the country. Fill out the form below and we'll be in touch.</p>
+            <button className={s.applyBtn} onClick={() => document.getElementById('form-start').scrollIntoView({ behavior: 'smooth' })}>
+              Apply now &darr;
+            </button>
+          </div>
+        </div>
       </div>
 
-      <div className={s.hero}>
-        <h1>Join the <span>team.</span></h1>
-        <p>We're looking for part-time Trade-In Event Assistants across the country. Fill out the form below and we'll be in touch.</p>
+      <div className={s.statsBar}>
+        <div className={s.statsInner}>
+          <div className={s.stat}>
+            <div className={s.statVal}>$15–$20/hr</div>
+            <div className={s.statLabel}>Starting pay</div>
+          </div>
+          <div className={s.stat}>
+            <div className={s.statVal}>10+</div>
+            <div className={s.statLabel}>Regions</div>
+          </div>
+          <div className={s.stat}>
+            <div className={s.statVal}>100+</div>
+            <div className={s.statLabel}>Events</div>
+          </div>
+          <div className={s.stat}>
+            <div className={s.statVal}>Flexible</div>
+            <div className={s.statLabel}>Schedule</div>
+          </div>
+        </div>
       </div>
+
+      <div className={s.page}>
 
       <div className={s.aboutCard}>
         <h3>About the role</h3>
-        <p>Join SidelineSwap as a <span className={s.highlight}>Trade-In Event Assistant</span> and help power the circular economy of sports!</p>
-        <p>We're looking for high school and college athletes who know the gear, love the game, and want to gain real-world experience in a fast-growing sports tech company.</p>
-        <p>In this role, you'll play a hands-on part in SidelineSwap's Trade-In Events &mdash; hosted at retail partner locations like Dick's Sporting Goods and Monkey Sports &mdash; where customers trade in their old sports gear in exchange for store credit.</p>
-        <p>You'll gain experience in: <span className={s.highlight}>event management, customer service, account management</span> (including product photography for the SidelineSwap marketplace), <span className={s.highlight}>sales &amp; marketing,</span> and <span className={s.highlight}>retail analytics.</span></p>
-        <div className={s.payLine}>$20/hr &middot; Flexible scheduling &middot; Weekends &amp; select weekdays</div>
+        <p>Join SidelineSwap as a <span className={s.highlight}>Trade-In Event Assistant</span> and help power the circular economy of sports.</p>
+
+        <div className={s.jobSection}>
+          <h4>What the job entails</h4>
+          <ul className={s.bulletList}>
+            <li>Staff trade-in events at retail partners (Dick's Sporting Goods, MonkeySports, etc.)</li>
+            <li>Photograph traded-in gear for the SidelineSwap marketplace</li>
+            <li>Manage event setup, signage, and breakdown</li>
+            <li>Provide a great customer experience and answer product questions</li>
+          </ul>
+        </div>
+
+        <div className={s.jobSection}>
+          <h4>Qualifications</h4>
+          <ul className={s.bulletList}>
+            <li>Current or former athlete with strong sports gear knowledge</li>
+            <li>High school or college student looking for flexible part-time work</li>
+            <li>Reliable, personable, and comfortable talking to customers</li>
+            <li>Able to lift and organize gear (up to 30 lbs)</li>
+            <li>Has reliable transportation to event locations</li>
+            <li>Smartphone required for photography and check-in</li>
+          </ul>
+        </div>
+
+        <div className={s.payLine}>$15–$20/hr &middot; Flexible scheduling &middot; Weekends</div>
       </div>
 
       {/* Personal Info */}
-      <div className={s.secLabel}>Your information</div>
+      <div id="form-start" className={s.secLabel}>Your information</div>
       <div className={s.formCard}>
         <div className={s.row}>
           <div className={`${s.field} ${errors.fname ? s.invalid : ''}`}>
@@ -217,6 +316,28 @@ export default function IntakeForm() {
         </div>
       </div>
 
+      {/* Selling experience */}
+      <div className={s.secLabel}>Experience</div>
+      <div className={s.formCard}>
+        <div className={s.field}>
+          <label>Have you ever sold anything online? (SidelineSwap, eBay, Poshmark, FBM, etc.)</label>
+          <div className={s.radioGroup}>
+            {['Yes', 'No'].map(opt => (
+              <label key={opt} className={s.radioOption}>
+                <input
+                  type="radio"
+                  name="sold_online"
+                  value={opt}
+                  checked={soldOnline === opt}
+                  onChange={() => setSoldOnline(opt)}
+                />
+                {opt}
+              </label>
+            ))}
+          </div>
+        </div>
+      </div>
+
       {/* Referral */}
       <div className={s.secLabel}>One more thing</div>
       <div className={s.formCard}>
@@ -238,6 +359,28 @@ export default function IntakeForm() {
           View upcoming trade-in events &rarr;
         </a>
       </div>
-    </div>
+
+      <div className={s.inboxLookup}>
+        <div className={s.inboxLookupTitle}>Already on the team?</div>
+        <p>Enter your email to get a link to your message inbox.</p>
+        {inboxSent ? (
+          <div className={s.inboxSentMsg}>If you have an account, a link has been sent to your email.</div>
+        ) : (
+          <div className={s.inboxLookupRow}>
+            <input
+              type="email"
+              placeholder="your@email.com"
+              value={inboxEmail}
+              onChange={e => setInboxEmail(e.target.value)}
+              onKeyDown={e => e.key === 'Enter' && sendInboxLink()}
+            />
+            <button onClick={sendInboxLink} disabled={inboxSending || !inboxEmail.trim()}>
+              {inboxSending ? 'Sending...' : 'Send link'}
+            </button>
+          </div>
+        )}
+      </div>
+      </div>
+    </>
   )
 }

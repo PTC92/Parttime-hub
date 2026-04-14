@@ -4,47 +4,81 @@
   justify-content: center;
   min-height: 100vh;
   padding: 2rem;
-  background: var(--hub-bg);
+  background: var(--turf);
+  position: relative;
+  overflow: hidden;
+}
+
+.screen::before {
+  content: '';
+  position: absolute;
+  top: -30%;
+  right: -20%;
+  width: 600px;
+  height: 600px;
+  border-radius: 50%;
+  background: rgba(2, 200, 116, 0.06);
+  pointer-events: none;
+}
+
+.screen::after {
+  content: '';
+  position: absolute;
+  bottom: -25%;
+  left: -15%;
+  width: 450px;
+  height: 450px;
+  border-radius: 50%;
+  background: rgba(2, 200, 116, 0.04);
+  pointer-events: none;
 }
 
 .card {
   background: var(--white);
-  border: 1px solid var(--gray-border);
   border-radius: var(--radius-lg);
   padding: 2.5rem 2rem;
   width: 100%;
-  max-width: 360px;
+  max-width: 380px;
   text-align: center;
+  position: relative;
+  z-index: 1;
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.15);
 }
 
 .logo {
-  font-size: 16px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  color: var(--black);
+  font-family: 'Barlow Condensed', sans-serif;
+  font-size: 18px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  color: var(--turf);
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  margin-bottom: 0.25rem;
+  gap: 7px;
+  margin-bottom: 0.35rem;
 }
 
 .logoDot {
-  width: 7px;
-  height: 7px;
+  width: 8px;
+  height: 8px;
   border-radius: 50%;
   background: var(--green);
   display: inline-block;
 }
 
 .hubBadge {
+  font-family: 'Barlow Condensed', sans-serif;
   font-size: 11px;
-  color: var(--gray-text);
-  border: 1px solid var(--gray-border);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--green);
+  background: rgba(2, 200, 116, 0.1);
+  border: 1px solid rgba(2, 200, 116, 0.25);
   border-radius: 100px;
-  padding: 2px 10px;
+  padding: 3px 12px;
   display: inline-block;
-  margin-bottom: 1.5rem;
+  margin-bottom: 1.75rem;
 }
 
 .field {
@@ -55,6 +89,7 @@
 .field label {
   display: block;
   font-size: 11px;
+  font-weight: 600;
   color: var(--gray-text);
   margin-bottom: 5px;
   text-transform: uppercase;
@@ -63,18 +98,19 @@
 
 .field input {
   width: 100%;
-  padding: 8px 10px;
+  padding: 10px 12px;
   font-size: 13px;
   border: 1px solid var(--gray-border);
   border-radius: 8px;
-  background: var(--hub-bg);
+  background: var(--gray-bg);
   color: var(--black);
   outline: none;
-  transition: border-color 0.15s;
+  transition: border-color 0.15s, box-shadow 0.15s;
 }
 
 .field input:focus {
   border-color: var(--green);
+  box-shadow: 0 0 0 3px rgba(2, 200, 116, 0.1);
 }
 
 .btn {
@@ -82,29 +118,35 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 10px;
+  padding: 12px;
   font-size: 14px;
-  font-weight: 500;
-  border: 1px solid var(--black);
+  font-weight: 700;
+  font-family: 'Barlow Condensed', sans-serif;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  border: none;
   border-radius: 8px;
   cursor: pointer;
-  background: var(--black);
+  background: var(--green);
   color: var(--white);
-  margin-top: 0.5rem;
-  transition: opacity 0.12s;
+  margin-top: 0.75rem;
+  transition: background 0.15s, transform 0.1s;
+  box-shadow: 0 2px 8px rgba(2, 200, 116, 0.3);
 }
 
 .btn:hover {
-  opacity: 0.82;
+  background: var(--green-dark);
+  transform: translateY(-1px);
 }
 
 .btn:disabled {
   opacity: 0.5;
   cursor: not-allowed;
+  transform: none;
 }
 
 .err {
   font-size: 12px;
   color: var(--red);
-  margin-top: 8px;
+  margin-top: 10px;
 }

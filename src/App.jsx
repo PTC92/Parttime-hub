@@ -1,6 +1,8 @@
 import { Routes, Route, Navigate } from 'react-router-dom'
 import { useAuth } from './hooks/useAuth'
 import IntakeForm from './pages/IntakeForm'
+import EventPicker from './pages/EventPicker'
+import Inbox from './pages/Inbox'
 import LoginPage from './pages/LoginPage'
 import HubPage from './pages/HubPage'
 
@@ -15,6 +17,8 @@ export default function App() {
   return (
     <Routes>
       <Route path="/" element={<IntakeForm />} />
+      <Route path="/pick-events/:token" element={<EventPicker />} />
+      <Route path="/inbox/:token" element={<Inbox />} />
       <Route path="/hub/login" element={<LoginPage />} />
       <Route path="/hub" element={<ProtectedRoute><HubPage /></ProtectedRoute>} />
     </Routes>

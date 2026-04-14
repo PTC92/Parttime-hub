@@ -1,7 +1,10 @@
 :root {
-  --green: #00a844;
-  --green-light: rgba(0, 168, 68, 0.1);
-  --green-dark: #007a32;
+  --green: #02c874;
+  --green-light: rgba(2, 200, 116, 0.1);
+  --green-dark: #00a844;
+  --turf: #253C32;
+  --turf-light: #2f4d40;
+  --mint: #e6f9f0;
   --black: #111;
   --gray-text: #6b6e6a;
   --gray-border: #e0e0dc;

@@ -19,6 +19,7 @@ export const REFERRAL_SOURCES = [
   'LinkedIn',
   'Friend or teammate',
   'Coach or athletic director',
+  'Word of Mouth',
   'SidelineSwap platform',
   'Other',
 ]

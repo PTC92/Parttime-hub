@@ -6,19 +6,34 @@ import s from '../HubPage.module.css'
 export default function RegistrationsTab({ registrations }) {
   const [acceptModal, setAcceptModal] = useState(null) // { id, name, firstName }
   const [acceptMsg, setAcceptMsg] = useState('')
+  const [search, setSearch] = useState('')
 
   const pending = registrations.filter(r => r.status === 'pending')
-  const nonPending = registrations.filter(r => r.status !== 'pending')
-  const all = [...pending, ...nonPending]
+
+  // Filter by search
+  const filtered = pending.filter(r => {
+    if (!search.trim()) return true
+    const q = search.toLowerCase()
+    const name = `${r.fname} ${r.lname}`.toLowerCase()
+    return name.includes(q) || (r.email && r.email.toLowerCase().includes(q)) || (r.region && r.region.toLowerCase().includes(q))
+  })
 
   function openAccept(reg) {
     const name = `${reg.fname} ${reg.lname}`
-    setAcceptModal({ id: reg.id, name, firstName: reg.fname })
+    setAcceptModal({ id: reg.id, name, firstName: reg.fname, email: reg.email, pickerToken: reg.picker_token })
     setAcceptMsg(acceptMessage(reg.fname))
   }
 
   async function confirmAccept() {
     if (!acceptModal) return
+
+    // Generate picker_token if not yet set (needed for inbox link)
+    let token = acceptModal.pickerToken
+    if (!token) {
+      token = crypto.randomUUID()
+      await supabase.from('registrations').update({ picker_token: token }).eq('id', acceptModal.id)
+    }
+
     await Promise.all([
       supabase.from('registrations').update({ status: 'accepted' }).eq('id', acceptModal.id),
       acceptMsg.trim() && supabase.from('messages').insert({
@@ -27,6 +42,22 @@ export default function RegistrationsTab({ registrations }) {
         message: acceptMsg.trim(),
       }),
     ])
+
+    // Send acceptance email with inbox link (fire-and-forget)
+    if (acceptMsg.trim()) {
+      const inboxUrl = `${window.location.origin}/inbox/${token}`
+      fetch('/api/send-accept', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          fname: acceptModal.firstName,
+          email: acceptModal.email,
+          message: acceptMsg.trim(),
+          inboxUrl,
+        }),
+      }).catch(() => {})
+    }
+
     setAcceptModal(null)
   }
 
@@ -38,6 +69,16 @@ export default function RegistrationsTab({ registrations }) {
     <div>
       <div style={{ fontSize: 13, color: 'var(--gray-text)', marginBottom: '1rem' }}>
         New submissions from the staff registration form. Review and accept candidates to build your bench.
+      </div>
+
+      <div style={{ marginBottom: '1rem' }}>
+        <input
+          className={s.searchInput}
+          type="text"
+          placeholder="Search by name, email, or region..."
+          value={search}
+          onChange={e => setSearch(e.target.value)}
+        />
       </div>
 
       {/* Accept modal */}
@@ -64,20 +105,16 @@ export default function RegistrationsTab({ registrations }) {
       )}
 
       <div className={s.card}>
-        {!all.length && <div className={s.empty}>No registrations yet.</div>}
-        {all.map(r => {
+        {!pending.length && <div className={s.empty}>No pending registrations. All caught up!</div>}
+        {pending.length > 0 && !filtered.length && <div className={s.empty}>No results for "{search}"</div>}
+        {filtered.map(r => {
           const name = `${r.fname} ${r.lname}`
           const sports = Array.isArray(r.sports) ? r.sports.join(', ') : r.sports
-          const statusBadge = r.status === 'pending'
-            ? <span className={`${s.badge} ${s.bPending}`} style={{ marginLeft: 8 }}>Pending</span>
-            : r.status === 'accepted'
-            ? <span className={`${s.badge} ${s.bActive}`} style={{ marginLeft: 8 }}>On Bench</span>
-            : <span className={`${s.badge} ${s.bDeclined}`} style={{ marginLeft: 8 }}>Declined</span>
 
           return (
             <div key={r.id} className={s.personRow}>
               <div className={s.personInfo}>
-                <div className={s.personName}>{name}{statusBadge}</div>
+                <div className={s.personName}>{name}<span className={`${s.badge} ${s.bPending}`} style={{ marginLeft: 8 }}>Pending</span></div>
                 <div className={s.personDetail}>
                   {[r.region, sports, r.email, r.phone].filter(Boolean).join(' \u00B7 ')}
                 </div>
@@ -87,6 +124,7 @@ export default function RegistrationsTab({ registrations }) {
                       r.zip_code && `Zip: ${r.zip_code}`,
                       r.availability,
                       r.driving_distance && `Drives ${r.driving_distance.toLowerCase()}`,
+                      r.sold_online && `Sold online: ${r.sold_online}`,
                     ].filter(Boolean).join(' \u00B7 ')}
                   </div>
                 )}
@@ -100,12 +138,8 @@ export default function RegistrationsTab({ registrations }) {
                 )}
               </div>
               <div className={s.personActions}>
-                {r.status === 'pending' ? (
-                  <>
-                    <button className={`${s.btn} ${s.btnSm} ${s.btnSuccess}`} onClick={() => openAccept(r)}>Accept</button>
-                    <button className={`${s.btn} ${s.btnSm} ${s.btnDanger}`} onClick={() => decline(r.id)}>Decline</button>
-                  </>
-                ) : null}
+                <button className={`${s.btn} ${s.btnSm} ${s.btnSuccess}`} onClick={() => openAccept(r)}>Accept</button>
+                <button className={`${s.btn} ${s.btnSm} ${s.btnDanger}`} onClick={() => decline(r.id)}>Decline</button>
               </div>
             </div>
           )

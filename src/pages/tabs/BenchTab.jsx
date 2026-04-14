@@ -5,7 +5,7 @@ import { useMessages } from '../../hooks/useMessages'
 import { assignMessage } from '../../lib/messageTemplates'
 import s from '../HubPage.module.css'
 
-function MessageModal({ name, onClose }) {
+function MessageModal({ name, email, pickerToken, onClose }) {
   const messages = useMessages(name)
   const [input, setInput] = useState('')
   const threadRef = useRef(null)
@@ -16,8 +16,25 @@ function MessageModal({ name, onClose }) {
 
   async function send() {
     if (!input.trim()) return
-    await supabase.from('messages').insert({ recipient: name, from_coord: true, message: input.trim() })
+    const msg = input.trim()
+    await supabase.from('messages').insert({ recipient: name, from_coord: true, message: msg })
     setInput('')
+
+    // Notify applicant via email (fire-and-forget)
+    if (email && pickerToken) {
+      const inboxUrl = `${window.location.origin}/inbox/${pickerToken}`
+      fetch('/api/notify-reply', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          toEmail: email,
+          fromName: 'SidelineSwap',
+          message: msg,
+          chatUrl: inboxUrl,
+          direction: 'coordinator_to_applicant',
+        }),
+      }).catch(() => {})
+    }
   }
 
   return (
@@ -54,18 +71,29 @@ function MessageModal({ name, onClose }) {
 
 export default function BenchTab({ registrations, events }) {
   const confirmed = registrations.filter(r => r.status === 'accepted')
-  const [msgTarget, setMsgTarget] = useState(null)
+  const [msgTarget, setMsgTarget] = useState(null) // { name, email, pickerToken }
   const [assignModal, setAssignModal] = useState(null) // { name, firstName }
   const [assignEventId, setAssignEventId] = useState('')
   const [assignMsg, setAssignMsg] = useState('')
   const [regionFilter, setRegionFilter] = useState('')
+  const [pickerLink, setPickerLink] = useState(null) // { name, url }
+  const [pickerCopied, setPickerCopied] = useState(false)
+  const [search, setSearch] = useState('')
 
   const regions = new Set(confirmed.map(r => getParentRegion(r.region)))
   const staffedEvents = events.filter(e => Array.isArray(e.assigned) && e.assigned.length > 0).length
 
+  // Filter by search
+  const searched = confirmed.filter(r => {
+    if (!search.trim()) return true
+    const q = search.toLowerCase()
+    const name = `${r.fname} ${r.lname}`.toLowerCase()
+    return name.includes(q) || (r.email && r.email.toLowerCase().includes(q)) || (r.region && r.region.toLowerCase().includes(q))
+  })
+
   // Group by parent region
   const grouped = {}
-  confirmed.forEach(r => {
+  searched.forEach(r => {
     const parent = getParentRegion(r.region)
     if (!grouped[parent]) grouped[parent] = []
     grouped[parent].push(r)
@@ -78,10 +106,12 @@ export default function BenchTab({ registrations, events }) {
 
   function openAssign(reg) {
     const name = `${reg.fname} ${reg.lname}`
-    setAssignModal({ name, firstName: reg.fname })
-    if (events.length) {
-      setAssignEventId(String(events[0].id))
-      const ev = events[0]
+    const parentRegion = getParentRegion(reg.region)
+    const regionEvents = events.filter(e => e.region === parentRegion)
+    setAssignModal({ name, firstName: reg.fname, parentRegion })
+    if (regionEvents.length) {
+      setAssignEventId(String(regionEvents[0].id))
+      const ev = regionEvents[0]
       setAssignMsg(assignMessage(reg.fname, ev.name, ev.date, ev.time))
     }
   }
@@ -107,6 +137,40 @@ export default function BenchTab({ registrations, events }) {
     setAssignModal(null)
   }
 
+  async function sendPickerLink(reg) {
+    const name = `${reg.fname} ${reg.lname}`
+    setPickerCopied(false)
+
+    // If they already have a token, reuse it
+    if (reg.picker_token) {
+      const url = `${window.location.origin}/pick-events/${reg.picker_token}`
+      setPickerLink({ name, url })
+      return
+    }
+
+    // Generate a new token
+    const token = crypto.randomUUID()
+    const { error } = await supabase
+      .from('registrations')
+      .update({ picker_token: token })
+      .eq('id', reg.id)
+
+    if (error) {
+      alert('Could not generate link. Please try again.')
+      return
+    }
+
+    const url = `${window.location.origin}/pick-events/${token}`
+    setPickerLink({ name, url })
+  }
+
+  function copyPickerLink() {
+    if (!pickerLink) return
+    navigator.clipboard.writeText(pickerLink.url)
+    setPickerCopied(true)
+    setTimeout(() => setPickerCopied(false), 2000)
+  }
+
   return (
     <div>
       <div className={s.statGrid}>
@@ -124,9 +188,9 @@ export default function BenchTab({ registrations, events }) {
               <button className={`${s.btn} ${s.btnSm}`} onClick={() => setAssignModal(null)}>Close</button>
             </div>
             <div className={s.modalField}>
-              <label>Select event</label>
+              <label>Select event — {assignModal.parentRegion}</label>
               <select value={assignEventId} onChange={e => onEventChange(e.target.value)}>
-                {events.map(ev => {
+                {events.filter(e => e.region === assignModal.parentRegion).map(ev => {
                   const filled = Array.isArray(ev.assigned) ? ev.assigned.length : 0
                   return <option key={ev.id} value={ev.id}>{ev.name} &mdash; {ev.date} ({filled}/{ev.spots} filled)</option>
                 })}
@@ -144,8 +208,48 @@ export default function BenchTab({ registrations, events }) {
         </div>
       )}
 
+      {/* Picker link modal */}
+      {pickerLink && (
+        <div className={s.overlay} onClick={() => setPickerLink(null)}>
+          <div className={s.overlayCard} onClick={e => e.stopPropagation()}>
+            <div className={s.modalHeader}>
+              <h3>Event Picker Link</h3>
+              <button className={`${s.btn} ${s.btnSm}`} onClick={() => setPickerLink(null)}>Close</button>
+            </div>
+            <p style={{ fontSize: 13, color: 'var(--gray-text)', marginBottom: 12, lineHeight: 1.6 }}>
+              Send this link to <strong>{pickerLink.name}</strong>. They'll see events in their region and can sign up directly.
+            </p>
+            <div style={{ display: 'flex', gap: 6 }}>
+              <input
+                readOnly
+                value={pickerLink.url}
+                style={{
+                  flex: 1, padding: '8px 10px', fontSize: 12, border: '1px solid var(--gray-border)',
+                  borderRadius: 8, background: 'var(--hub-bg)', color: 'var(--black)', outline: 'none',
+                  fontFamily: 'monospace',
+                }}
+                onClick={e => e.target.select()}
+              />
+              <button className={`${s.btn} ${s.btnSm} ${s.btnPrimary}`} onClick={copyPickerLink}>
+                {pickerCopied ? 'Copied!' : 'Copy'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Message modal */}
-      {msgTarget && <MessageModal name={msgTarget} onClose={() => setMsgTarget(null)} />}
+      {msgTarget && <MessageModal name={msgTarget.name} email={msgTarget.email} pickerToken={msgTarget.pickerToken} onClose={() => setMsgTarget(null)} />}
+
+      <div style={{ marginBottom: '0.75rem' }}>
+        <input
+          className={s.searchInput}
+          type="text"
+          placeholder="Search by name, email, or region..."
+          value={search}
+          onChange={e => setSearch(e.target.value)}
+        />
+      </div>
 
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '.875rem' }}>
         <span className={s.secTitle} style={{ marginBottom: 0 }}>Staff by region</span>
@@ -195,8 +299,9 @@ export default function BenchTab({ registrations, events }) {
                       </div>
                     </div>
                     <div className={s.personActions}>
+                      <button className={`${s.btn} ${s.btnSm} ${s.btnPrimary}`} onClick={() => sendPickerLink(r)}>Send event picker</button>
                       <button className={`${s.btn} ${s.btnSm} ${s.btnSuccess}`} onClick={() => openAssign(r)}>Assign to event</button>
-                      <button className={`${s.btn} ${s.btnSm}`} onClick={() => setMsgTarget(name)}>Message</button>
+                      <button className={`${s.btn} ${s.btnSm}`} onClick={() => setMsgTarget({ name, email: r.email, pickerToken: r.picker_token })}>Message</button>
                     </div>
                   </div>
                 )

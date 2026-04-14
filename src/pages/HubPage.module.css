@@ -1,23 +1,27 @@
 .wrap {
   max-width: 820px;
   margin: 0 auto;
-  padding: 2rem 1.5rem 5rem;
+  padding: 0 1.5rem 5rem;
 }
 
 .logoStrip {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-bottom: 2rem;
-  padding-bottom: 1rem;
-  border-bottom: 1px solid var(--gray-border);
+  padding: 1rem 0;
+  margin-bottom: 0;
+  background: var(--turf);
+  margin: 0 -1.5rem;
+  padding: 1rem 1.5rem;
+  margin-bottom: 1.5rem;
 }
 
 .logo {
-  font-size: 14px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  color: var(--black);
+  font-family: 'Barlow Condensed', sans-serif;
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  color: var(--white);
 }
 
 .logoDot {
@@ -30,9 +34,14 @@
 }
 
 .hubBadge {
-  font-size: 11px;
-  color: var(--gray-text);
-  border: 1px solid var(--gray-border);
+  font-family: 'Barlow Condensed', sans-serif;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--green);
+  background: rgba(2, 200, 116, 0.15);
+  border: 1px solid rgba(2, 200, 116, 0.3);
   border-radius: 100px;
   padding: 2px 10px;
 }
@@ -40,7 +49,7 @@
 .liveIndicator {
   margin-left: auto;
   font-size: 11px;
-  color: var(--gray-text);
+  color: rgba(255, 255, 255, 0.5);
   display: flex;
   align-items: center;
   gap: 5px;
@@ -59,16 +68,20 @@
   display: flex;
   gap: 2px;
   margin-bottom: 1.5rem;
-  border-bottom: 1px solid var(--gray-border);
+  border-bottom: 2px solid var(--gray-border);
 }
 
 .tab {
   padding: 8px 16px;
   font-size: 13px;
+  font-family: 'Barlow Condensed', sans-serif;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
   cursor: pointer;
   color: var(--gray-text);
   border-bottom: 2px solid transparent;
-  margin-bottom: -1px;
+  margin-bottom: -2px;
   background: none;
   border-top: none;
   border-left: none;
@@ -77,20 +90,20 @@
 }
 
 .tab:hover {
-  color: var(--black);
+  color: var(--turf);
 }
 
 .tabActive {
-  color: var(--black);
-  border-bottom-color: var(--black);
-  font-weight: 500;
+  color: var(--turf);
+  border-bottom-color: var(--green);
+  font-weight: 700;
 }
 
 .tabCount {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: #f0f0ec;
+  background: rgba(2, 200, 116, 0.1);
   border-radius: 100px;
   font-size: 10px;
   font-weight: 600;
@@ -98,28 +111,32 @@
   height: 17px;
   padding: 0 5px;
   margin-left: 5px;
-  color: var(--gray-text);
+  color: var(--green);
 }
 
 .tabCountActive {
-  background: var(--black);
+  background: var(--green);
   color: var(--white);
 }
 
 .logoutBtn {
   margin-left: 8px;
-  font-size: 11px;
-  color: var(--gray-text);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.5);
   background: none;
-  border: 1px solid var(--gray-border);
+  border: 1px solid rgba(255, 255, 255, 0.15);
   border-radius: 100px;
-  padding: 2px 10px;
+  padding: 3px 10px;
   cursor: pointer;
-  transition: color 0.12s;
+  transition: color 0.12s, border-color 0.12s;
 }
 
 .logoutBtn:hover {
-  color: var(--black);
+  color: var(--white);
+  border-color: rgba(255, 255, 255, 0.4);
 }
 
 /* Shared card, stat, badge, modal, person-row styles used across tabs */
@@ -245,8 +262,8 @@
 .btn:hover { background: #f0f0ec; }
 
 .btnSm { padding: 4px 10px; font-size: 12px; }
-.btnPrimary { background: var(--black); color: var(--white); border-color: var(--black); }
-.btnPrimary:hover { opacity: 0.82; background: var(--black); }
+.btnPrimary { background: var(--green); color: var(--white); border-color: var(--green); }
+.btnPrimary:hover { background: var(--green-dark); border-color: var(--green-dark); opacity: 1; }
 .btnSuccess { background: var(--green-badge-bg); color: var(--green-badge-text); border-color: #a5d6a7; }
 .btnSuccess:hover { background: #c8e6c9; }
 .btnDanger { background: var(--white); border-color: var(--red-border); color: var(--red); }
@@ -257,6 +274,27 @@
   gap: 8px;
   margin-top: 1rem;
   flex-wrap: wrap;
+}
+
+.searchInput {
+  width: 100%;
+  padding: 8px 12px;
+  font-size: 13px;
+  border: 1px solid var(--gray-border);
+  border-radius: 8px;
+  background: var(--white);
+  color: var(--black);
+  outline: none;
+  transition: border-color 0.15s;
+}
+
+.searchInput:focus {
+  border-color: var(--green);
+  box-shadow: 0 0 0 3px rgba(2, 200, 116, 0.08);
+}
+
+.searchInput::placeholder {
+  color: var(--gray-text);
 }
 
 .filterSelect {
@@ -311,13 +349,14 @@
 }
 
 .regionGroupHeader {
-  font-size: 11px;
+  font-family: 'Barlow Condensed', sans-serif;
+  font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: var(--green);
+  color: var(--turf);
   padding: 12px 0 6px;
-  border-bottom: 1px solid var(--gray-border);
+  border-bottom: 2px solid var(--green);
   margin-bottom: 4px;
 }
 

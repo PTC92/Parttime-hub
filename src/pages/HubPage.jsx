@@ -22,7 +22,7 @@ export default function HubPage() {
   const pendingCount = registrations.filter(r => r.status === 'pending').length
 
   return (
-    <div className={s.wrap} style={{ background: 'var(--hub-bg)', minHeight: '100vh' }}>
+    <div className={s.wrap} style={{ minHeight: '100vh' }}>
       <div className={s.logoStrip}>
         <div className={s.logo}><span className={s.logoDot} />SIDELINESWAP</div>
         <span className={s.hubBadge}>Coordinator Hub</span>
