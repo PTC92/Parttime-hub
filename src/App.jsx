@@ -3,6 +3,7 @@ import { useAuth } from './hooks/useAuth'
 import IntakeForm from './pages/IntakeForm'
 import EventPicker from './pages/EventPicker'
 import Inbox from './pages/Inbox'
+import ApplicantHome from './pages/ApplicantHome'
 import LoginPage from './pages/LoginPage'
 import HubPage from './pages/HubPage'
 
@@ -19,6 +20,7 @@ export default function App() {
       <Route path="/" element={<IntakeForm />} />
       <Route path="/pick-events/:token" element={<EventPicker />} />
       <Route path="/inbox/:token" element={<Inbox />} />
+      <Route path="/home/:token" element={<ApplicantHome />} />
       <Route path="/hub/login" element={<LoginPage />} />
       <Route path="/hub" element={<ProtectedRoute><HubPage /></ProtectedRoute>} />
     </Routes>

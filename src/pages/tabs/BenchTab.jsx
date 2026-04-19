@@ -1,11 +1,26 @@
 import { useState, useEffect, useRef } from 'react'
 import { supabase } from '../../supabaseClient'
-import { REGIONS, getParentRegion } from '../../constants/regions'
+import { REGIONS, getParentRegion, COORDINATOR_REGION_MAP } from '../../constants/regions'
 import { useMessages } from '../../hooks/useMessages'
-import { assignMessage } from '../../lib/messageTemplates'
+import { useAuth } from '../../hooks/useAuth'
 import s from '../HubPage.module.css'
 
-function MessageModal({ name, email, pickerToken, onClose }) {
+function regionLabel(region) {
+  if (!region) return 'SidelineSwap Coordinator'
+  const short = region.replace(/\s*\(.*?\)/, '').trim()
+  return `${short} Coordinator`
+}
+
+function StarDisplay({ value }) {
+  if (!value) return null
+  return (
+    <span style={{ color: '#f59e0b', fontWeight: 700, fontSize: 12 }}>
+      {'★'.repeat(Math.round(value))}{'☆'.repeat(5 - Math.round(value))} {parseFloat(value).toFixed(1)}
+    </span>
+  )
+}
+
+function MessageModal({ name, email, pickerToken, coordRegion, onClose }) {
   const messages = useMessages(name)
   const [input, setInput] = useState('')
   const threadRef = useRef(null)
@@ -20,9 +35,7 @@ function MessageModal({ name, email, pickerToken, onClose }) {
     await supabase.from('messages').insert({ recipient: name, from_coord: true, message: msg })
     setInput('')
 
-    // Notify applicant via email (fire-and-forget)
     if (email && pickerToken) {
-      const inboxUrl = `${window.location.origin}/inbox/${pickerToken}`
       fetch('/api/notify-reply', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -30,7 +43,7 @@ function MessageModal({ name, email, pickerToken, onClose }) {
           toEmail: email,
           fromName: 'SidelineSwap',
           message: msg,
-          chatUrl: inboxUrl,
+          chatUrl: `${window.location.origin}/home/${pickerToken}`,
           direction: 'coordinator_to_applicant',
         }),
       }).catch(() => {})
@@ -50,7 +63,7 @@ function MessageModal({ name, email, pickerToken, onClose }) {
           )}
           {messages.map(m => (
             <div key={m.id}>
-              <div className={s.msgSender}>{m.from_coord ? 'You' : name}</div>
+              <div className={s.msgSender}>{m.from_coord ? regionLabel(coordRegion) : name}</div>
               <div className={`${s.msg} ${m.from_coord ? s.msgCoord : s.msgStaff}`}>{m.message}</div>
             </div>
           ))}
@@ -69,21 +82,66 @@ function MessageModal({ name, email, pickerToken, onClose }) {
   )
 }
 
-export default function BenchTab({ registrations, events }) {
-  const confirmed = registrations.filter(r => r.status === 'accepted')
-  const [msgTarget, setMsgTarget] = useState(null) // { name, email, pickerToken }
-  const [assignModal, setAssignModal] = useState(null) // { name, firstName }
-  const [assignEventId, setAssignEventId] = useState('')
-  const [assignMsg, setAssignMsg] = useState('')
-  const [regionFilter, setRegionFilter] = useState('')
-  const [pickerLink, setPickerLink] = useState(null) // { name, url }
+export default function BenchTab({ registrations, events, unreadByRecipient = {}, markRead = () => {}, initialRegion = '', coordRegion: coordRegionProp = null }) {
+  const { session } = useAuth()
+  const sessionEmail = session?.user?.email || ''
+  const coordRegion = COORDINATOR_REGION_MAP[sessionEmail] || coordRegionProp || null
+
+  const confirmed = registrations.filter(r => {
+    if (r.status !== 'accepted') return false
+    if (coordRegion) return getParentRegion(r.region) === coordRegion
+    return true
+  })
+
+  const [msgTarget, setMsgTarget] = useState(null)
+  const [viewModal, setViewModal] = useState(null)
+  const [offerModal, setOfferModal] = useState(null)
+  const [offerRegionFilter, setOfferRegionFilter] = useState('')
+  const [deleteTarget, setDeleteTarget] = useState(null)
+  const [showRegionsModal, setShowRegionsModal] = useState(false)
+  const [showStaffedModal, setShowStaffedModal] = useState(false)
+  const [regionFilter, setRegionFilter] = useState(initialRegion)
   const [pickerCopied, setPickerCopied] = useState(false)
   const [search, setSearch] = useState('')
 
-  const regions = new Set(confirmed.map(r => getParentRegion(r.region)))
-  const staffedEvents = events.filter(e => Array.isArray(e.assigned) && e.assigned.length > 0).length
+  // Coordinator notes
+  const [notesText, setNotesText] = useState('')
+  const [notesSaving, setNotesSaving] = useState(false)
 
-  // Filter by search
+  // Bulk message
+  const [bulkModal, setBulkModal] = useState(null) // { region, message, sending, sent }
+
+  // Attendance / reliability
+  const [attendance, setAttendance] = useState([])
+
+  useEffect(() => {
+    supabase.from('event_attendance').select('*')
+      .then(({ data }) => { if (data) setAttendance(data) })
+  }, [])
+
+  function reliabilityFor(name) {
+    const records = attendance.filter(a => a.person_name === name)
+    if (!records.length) return null
+    const showed = records.filter(a => a.attended).length
+    const ratings = records.filter(a => a.rating !== null && a.rating !== undefined).map(a => a.rating)
+    const avgRating = ratings.length
+      ? (ratings.reduce((a, b) => a + b, 0) / ratings.length).toFixed(1)
+      : null
+    return { pct: Math.round((showed / records.length) * 100), avgRating, total: records.length }
+  }
+
+  function needsReEngagement(reg) {
+    if (!reg.last_offered_at) return true
+    const days = (Date.now() - new Date(reg.last_offered_at).getTime()) / (1000 * 60 * 60 * 24)
+    return days > 30
+  }
+
+  const regions = new Set(confirmed.map(r => getParentRegion(r.region)))
+  const staffedEvents = events.filter(e =>
+    Array.isArray(e.assigned) && e.assigned.length > 0 &&
+    (!coordRegion || getParentRegion(e.region) === coordRegion)
+  )
+
   const searched = confirmed.filter(r => {
     if (!search.trim()) return true
     const q = search.toLowerCase()
@@ -91,7 +149,6 @@ export default function BenchTab({ registrations, events }) {
     return name.includes(q) || (r.email && r.email.toLowerCase().includes(q)) || (r.region && r.region.toLowerCase().includes(q))
   })
 
-  // Group by parent region
   const grouped = {}
   searched.forEach(r => {
     const parent = getParentRegion(r.region)
@@ -99,171 +156,478 @@ export default function BenchTab({ registrations, events }) {
     grouped[parent].push(r)
   })
 
-  // Filter to selected region
   const visibleRegions = regionFilter
     ? Object.keys(REGIONS).filter(p => p === regionFilter)
     : Object.keys(REGIONS)
 
-  function openAssign(reg) {
-    const name = `${reg.fname} ${reg.lname}`
-    const parentRegion = getParentRegion(reg.region)
-    const regionEvents = events.filter(e => e.region === parentRegion)
-    setAssignModal({ name, firstName: reg.fname, parentRegion })
-    if (regionEvents.length) {
-      setAssignEventId(String(regionEvents[0].id))
-      const ev = regionEvents[0]
-      setAssignMsg(assignMessage(reg.fname, ev.name, ev.date, ev.time))
-    }
-  }
-
-  function onEventChange(eid) {
-    setAssignEventId(eid)
-    const ev = events.find(e => String(e.id) === eid)
-    if (ev && assignModal) {
-      setAssignMsg(assignMessage(assignModal.firstName, ev.name, ev.date, ev.time))
-    }
-  }
-
-  async function confirmAssign() {
-    if (!assignModal || !assignEventId) return
-    await Promise.all([
-      supabase.rpc('assign_staff', { event_id: parseInt(assignEventId), staff_name: assignModal.name }),
-      assignMsg.trim() && supabase.from('messages').insert({
-        recipient: assignModal.name,
-        from_coord: true,
-        message: assignMsg.trim(),
-      }),
-    ])
-    setAssignModal(null)
-  }
-
-  async function sendPickerLink(reg) {
-    const name = `${reg.fname} ${reg.lname}`
+  async function openOfferModal(reg) {
     setPickerCopied(false)
+    const applicantRegion = getParentRegion(reg.region)
+    setOfferRegionFilter(applicantRegion)
+    const openEvents = events.filter(e => e.needs_staff && getParentRegion(e.region) === applicantRegion)
+    const currentIds = Array.isArray(reg.offered_event_ids) ? reg.offered_event_ids : []
 
-    // If they already have a token, reuse it
-    if (reg.picker_token) {
-      const url = `${window.location.origin}/pick-events/${reg.picker_token}`
-      setPickerLink({ name, url })
-      return
+    let token = reg.picker_token
+    if (!token) {
+      token = crypto.randomUUID()
+      await supabase.from('registrations').update({ picker_token: token }).eq('id', reg.id)
     }
 
-    // Generate a new token
-    const token = crypto.randomUUID()
-    const { error } = await supabase
-      .from('registrations')
-      .update({ picker_token: token })
-      .eq('id', reg.id)
-
-    if (error) {
-      alert('Could not generate link. Please try again.')
-      return
-    }
-
-    const url = `${window.location.origin}/pick-events/${token}`
-    setPickerLink({ name, url })
+    setOfferModal({ reg, token, openEvents, selectedIds: currentIds, link: null })
   }
 
-  function copyPickerLink() {
-    if (!pickerLink) return
-    navigator.clipboard.writeText(pickerLink.url)
+  function toggleOfferEvent(id) {
+    setOfferModal(prev => {
+      const selected = prev.selectedIds.includes(id)
+        ? prev.selectedIds.filter(i => i !== id)
+        : [...prev.selectedIds, id]
+      return { ...prev, selectedIds: selected, link: null }
+    })
+  }
+
+  async function saveAndSendOffer() {
+    if (!offerModal) return
+    setOfferModal(prev => ({ ...prev, emailSending: true }))
+
+    await supabase.from('registrations')
+      .update({
+        offered_event_ids: offerModal.selectedIds,
+        last_offered_at: new Date().toISOString(),
+      })
+      .eq('id', offerModal.reg.id)
+
+    const url = `${window.location.origin}/pick-events/${offerModal.token}`
+    const recipientName = `${offerModal.reg.fname} ${offerModal.reg.lname}`
+    const offeredNames = offerModal.openEvents
+      .filter(e => offerModal.selectedIds.includes(e.id))
+      .map(e => `• ${e.name} (${e.date})`).join('\n')
+
+    await supabase.from('messages').insert({
+      recipient: recipientName,
+      from_coord: true,
+      message: `📅 We've sent you a list of upcoming events to sign up for:\n\n${offeredNames}\n\nClick the link in your email or visit your hub to pick your events.`,
+    })
+
+    try {
+      await fetch('/api/send-events-link', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          fname: offerModal.reg.fname,
+          lname: offerModal.reg.lname,
+          email: offerModal.reg.email,
+          pickerUrl: url,
+          eventCount: offerModal.selectedIds.length,
+          inboxUrl: offerModal.token ? `${window.location.origin}/home/${offerModal.token}` : null,
+        }),
+      })
+      setOfferModal(prev => ({ ...prev, link: url, emailSent: true, emailSending: false }))
+    } catch {
+      setOfferModal(prev => ({ ...prev, link: url, emailSending: false }))
+      alert('Email failed to send. Use the link below to share manually.')
+    }
+  }
+
+  function copyOfferLink() {
+    if (!offerModal?.link) return
+    navigator.clipboard.writeText(offerModal.link)
     setPickerCopied(true)
     setTimeout(() => setPickerCopied(false), 2000)
   }
 
+  async function confirmDelete() {
+    if (!deleteTarget) return
+    await supabase.from('registrations').delete().eq('id', deleteTarget.id)
+    setDeleteTarget(null)
+  }
+
+  async function saveNotes() {
+    if (!viewModal) return
+    setNotesSaving(true)
+    await supabase.from('registrations').update({ coordinator_notes: notesText }).eq('id', viewModal.id)
+    setNotesSaving(false)
+  }
+
+  async function sendBulkMessage() {
+    if (!bulkModal?.message.trim() || bulkModal.sending) return
+    setBulkModal(prev => ({ ...prev, sending: true }))
+
+    const staffInRegion = confirmed.filter(r =>
+      !bulkModal.region || getParentRegion(r.region) === bulkModal.region
+    )
+
+    await Promise.all(staffInRegion.map(r =>
+      supabase.from('messages').insert({
+        recipient: `${r.fname} ${r.lname}`,
+        from_coord: true,
+        message: bulkModal.message.trim(),
+      })
+    ))
+
+    const recipients = staffInRegion
+      .filter(r => r.email)
+      .map(r => ({
+        fname: r.fname,
+        email: r.email,
+        hubUrl: r.picker_token ? `${window.location.origin}/home/${r.picker_token}` : null,
+      }))
+
+    fetch('/api/notify-bulk', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ recipients, message: bulkModal.message.trim() }),
+    }).catch(() => {})
+
+    setBulkModal(prev => ({ ...prev, sending: false, sent: true }))
+  }
+
   return (
     <div>
+      {/* Stat cards */}
       <div className={s.statGrid}>
-        <div className={s.statCard}><div className={s.statLabel}>On the bench</div><div className={s.statVal}>{confirmed.length}</div></div>
-        <div className={s.statCard}><div className={s.statLabel}>Regions covered</div><div className={s.statVal}>{regions.size}</div></div>
-        <div className={s.statCard}><div className={s.statLabel}>Events staffed</div><div className={s.statVal}>{staffedEvents}</div></div>
+        <div className={s.statCard}>
+          <div className={s.statLabel}>On the bench</div>
+          <div className={s.statVal}>{confirmed.length}</div>
+        </div>
+        <div className={s.statCard} style={{ cursor: 'pointer' }} onClick={() => setShowRegionsModal(true)}>
+          <div className={s.statLabel}>Regions covered ↗</div>
+          <div className={s.statVal}>{regions.size}</div>
+        </div>
+        <div className={s.statCard} style={{ cursor: 'pointer' }} onClick={() => setShowStaffedModal(true)}>
+          <div className={s.statLabel}>Events staffed ↗</div>
+          <div className={s.statVal}>{staffedEvents.length}</div>
+        </div>
       </div>
 
-      {/* Assign modal */}
-      {assignModal && (
-        <div className={s.modalWrap}>
-          <div className={s.modalInner}>
+      {/* Regions covered modal */}
+      {showRegionsModal && (
+        <div className={s.overlay} onClick={() => setShowRegionsModal(false)}>
+          <div className={s.overlayCard} style={{ maxWidth: 480 }} onClick={e => e.stopPropagation()}>
             <div className={s.modalHeader}>
-              <h3>Assign {assignModal.firstName} to event</h3>
-              <button className={`${s.btn} ${s.btnSm}`} onClick={() => setAssignModal(null)}>Close</button>
+              <h3>Active regions ({regions.size})</h3>
+              <button className={`${s.btn} ${s.btnSm}`} onClick={() => setShowRegionsModal(false)}>Close</button>
             </div>
-            <div className={s.modalField}>
-              <label>Select event — {assignModal.parentRegion}</label>
-              <select value={assignEventId} onChange={e => onEventChange(e.target.value)}>
-                {events.filter(e => e.region === assignModal.parentRegion).map(ev => {
-                  const filled = Array.isArray(ev.assigned) ? ev.assigned.length : 0
-                  return <option key={ev.id} value={ev.id}>{ev.name} &mdash; {ev.date} ({filled}/{ev.spots} filled)</option>
-                })}
-              </select>
-            </div>
-            <div className={s.modalField}>
-              <label>Message to staff</label>
-              <textarea value={assignMsg} onChange={e => setAssignMsg(e.target.value)} rows={5} />
-            </div>
-            <div className={s.btnRow}>
-              <button className={`${s.btn} ${s.btnSm} ${s.btnSuccess}`} onClick={confirmAssign}>Assign &amp; send message</button>
-              <button className={`${s.btn} ${s.btnSm}`} onClick={() => setAssignModal(null)}>Cancel</button>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              {[...regions].sort().map(region => {
+                const staff = confirmed.filter(r => getParentRegion(r.region) === region)
+                return (
+                  <div key={region} style={{ border: '1px solid var(--gray-border)', borderRadius: 10, padding: '12px 16px' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                      <span style={{ fontWeight: 700, fontSize: 13 }}>{region}</span>
+                      <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--green)', background: 'var(--mint)', border: '1px solid rgba(2,200,116,0.2)', borderRadius: 100, padding: '2px 10px' }}>
+                        {staff.length} staff
+                      </span>
+                    </div>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+                      {staff.map(r => (
+                        <span key={r.id} style={{ fontSize: 11, background: 'var(--gray-bg)', border: '1px solid var(--gray-border)', borderRadius: 100, padding: '2px 9px', color: 'var(--gray-text)' }}>
+                          {r.fname} {r.lname}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )
+              })}
             </div>
           </div>
         </div>
       )}
 
-      {/* Picker link modal */}
-      {pickerLink && (
-        <div className={s.overlay} onClick={() => setPickerLink(null)}>
-          <div className={s.overlayCard} onClick={e => e.stopPropagation()}>
+      {/* Events staffed modal */}
+      {showStaffedModal && (
+        <div className={s.overlay} onClick={() => setShowStaffedModal(false)}>
+          <div className={s.overlayCard} style={{ maxWidth: 560 }} onClick={e => e.stopPropagation()}>
             <div className={s.modalHeader}>
-              <h3>Event Picker Link</h3>
-              <button className={`${s.btn} ${s.btnSm}`} onClick={() => setPickerLink(null)}>Close</button>
+              <h3>Staffed events ({staffedEvents.length})</h3>
+              <button className={`${s.btn} ${s.btnSm}`} onClick={() => setShowStaffedModal(false)}>Close</button>
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              {staffedEvents.map(e => {
+                const assigned = Array.isArray(e.assigned) ? e.assigned : []
+                const filled = assigned.length >= e.spots
+                return (
+                  <div key={e.id} style={{ border: `1px solid ${filled ? 'rgba(2,200,116,0.3)' : 'var(--gray-border)'}`, borderRadius: 10, padding: '12px 16px', background: filled ? 'var(--mint)' : 'var(--white)' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8, marginBottom: 8 }}>
+                      <div>
+                        <div style={{ fontWeight: 700, fontSize: 13, color: 'var(--black)' }}>{e.name}</div>
+                        <div style={{ fontSize: 13, fontWeight: 700, color: '#253C32', margin: '3px 0 2px' }}>📅 {e.date}</div>
+                        <div style={{ fontSize: 12, color: 'var(--gray-text)' }}>{e.location}</div>
+                      </div>
+                      <span style={{ fontSize: 11, fontWeight: 700, whiteSpace: 'nowrap', color: filled ? 'var(--turf)' : 'var(--gray-text)', background: filled ? 'rgba(2,200,116,0.2)' : 'var(--gray-bg)', border: `1px solid ${filled ? 'rgba(2,200,116,0.3)' : 'var(--gray-border)'}`, borderRadius: 100, padding: '3px 10px' }}>
+                        {assigned.length}/{e.spots} filled
+                      </span>
+                    </div>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
+                      {assigned.map(name => {
+                        const reg = registrations.find(r => `${r.fname} ${r.lname}`.trim() === name.trim())
+                        return (
+                          <button
+                            key={name}
+                            type="button"
+                            onClick={ev => { ev.stopPropagation(); setViewModal(reg || { fname: name, lname: '', email: '—', phone: '—', region: e.region }) }}
+                            style={{ fontSize: 11, fontWeight: 500, background: 'var(--white)', border: '1px solid var(--gray-border)', borderRadius: 100, padding: '3px 11px', color: 'var(--turf)', cursor: 'pointer', fontFamily: 'inherit', textDecoration: 'underline', textDecorationColor: 'rgba(2,200,116,0.4)' }}
+                          >
+                            {name} ↗
+                          </button>
+                        )
+                      })}
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* View application modal */}
+      {viewModal && (
+        <div className={s.overlay} onClick={() => setViewModal(null)}>
+          <div className={s.overlayCard} style={{ maxWidth: 560, width: '100%' }} onClick={e => e.stopPropagation()}>
+            <div className={s.modalHeader}>
+              <h3>{viewModal.fname} {viewModal.lname} &mdash; Application</h3>
+              <button className={`${s.btn} ${s.btnSm}`} onClick={() => setViewModal(null)}>Close</button>
+            </div>
+            <div className={s.appDetailGrid}>
+              <div className={s.appSection}>
+                <div className={s.appSectionTitle}>Contact</div>
+                <div className={s.appRow}><span>Email</span><span>{viewModal.email}</span></div>
+                <div className={s.appRow}><span>Phone</span><span>{viewModal.phone}</span></div>
+                <div className={s.appRow}><span>Zip code</span><span>{viewModal.zip_code}</span></div>
+                <div className={s.appRow}><span>Region</span><span>{viewModal.region}</span></div>
+              </div>
+              <div className={s.appSection}>
+                <div className={s.appSectionTitle}>Availability</div>
+                <div className={s.appRow}><span>Schedule</span><span>{viewModal.availability || '—'}</span></div>
+                <div className={s.appRow}><span>Willing to drive</span><span>{viewModal.driving_distance || '—'}</span></div>
+              </div>
+              <div className={s.appSection}>
+                <div className={s.appSectionTitle}>Experience</div>
+                <div className={s.appRow}><span>Sports</span><span>{Array.isArray(viewModal.sports) ? viewModal.sports.join(', ') : (viewModal.sports || '—')}</span></div>
+                <div className={s.appRow}><span>Sold online before</span><span>{viewModal.sold_online || '—'}</span></div>
+                {viewModal.sports_background && (
+                  <div className={s.appRow} style={{ flexDirection: 'column', gap: 4 }}>
+                    <span>Sports background</span>
+                    <span style={{ color: 'var(--black)', fontStyle: 'italic' }}>&ldquo;{viewModal.sports_background}&rdquo;</span>
+                  </div>
+                )}
+              </div>
+              {viewModal.cover_letter && (
+                <div className={s.appSection}>
+                  <div className={s.appSectionTitle}>Cover letter</div>
+                  <div className={s.appCoverLetter}>{viewModal.cover_letter}</div>
+                </div>
+              )}
+              <div className={s.appSection}>
+                <div className={s.appSectionTitle}>Other</div>
+                <div className={s.appRow}><span>Heard about us</span><span>{viewModal.referral_source || '—'}</span></div>
+                {viewModal.resume_url && (
+                  <div className={s.appRow}>
+                    <span>Resume</span>
+                    <a href={viewModal.resume_url} target="_blank" rel="noopener noreferrer" className={s.resumeLink}>View resume &rarr;</a>
+                  </div>
+                )}
+              </div>
+              {/* Coordinator notes */}
+              <div className={s.appSection}>
+                <div className={s.appSectionTitle}>Coordinator notes <span style={{ fontWeight: 400, textTransform: 'none', fontSize: 10, color: '#bbb' }}>(private)</span></div>
+                <textarea
+                  rows={3}
+                  value={notesText}
+                  onChange={e => setNotesText(e.target.value)}
+                  placeholder="e.g. Great with customers, very reliable. Do not rebook."
+                  style={{ width: '100%', padding: '10px 12px', fontSize: 13, border: '1px solid var(--gray-border)', borderRadius: 8, resize: 'vertical', fontFamily: 'inherit', color: 'var(--black)', background: '#fafaf8', outline: 'none', boxSizing: 'border-box' }}
+                />
+                <div style={{ marginTop: 6, display: 'flex', justifyContent: 'flex-end' }}>
+                  <button className={`${s.btn} ${s.btnSm}`} onClick={saveNotes} disabled={notesSaving}>
+                    {notesSaving ? 'Saving...' : 'Save notes'}
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Offer events modal */}
+      {offerModal && (
+        <div className={s.overlay} onClick={() => setOfferModal(null)}>
+          <div className={s.overlayCard} style={{ maxWidth: 500 }} onClick={e => e.stopPropagation()}>
+            <div className={s.modalHeader}>
+              <h3>Send open events — {offerModal.reg.fname}</h3>
+              <button className={`${s.btn} ${s.btnSm}`} onClick={() => setOfferModal(null)}>Close</button>
             </div>
             <p style={{ fontSize: 13, color: 'var(--gray-text)', marginBottom: 12, lineHeight: 1.6 }}>
-              Send this link to <strong>{pickerLink.name}</strong>. They'll see events in their region and can sign up directly.
+              Select events to offer <strong>{offerModal.reg.fname} {offerModal.reg.lname}</strong>. They'll see only these events and can choose which to sign up for.
             </p>
-            <div style={{ display: 'flex', gap: 6 }}>
-              <input
-                readOnly
-                value={pickerLink.url}
-                style={{
-                  flex: 1, padding: '8px 10px', fontSize: 12, border: '1px solid var(--gray-border)',
-                  borderRadius: 8, background: 'var(--hub-bg)', color: 'var(--black)', outline: 'none',
-                  fontFamily: 'monospace',
-                }}
-                onClick={e => e.target.select()}
-              />
-              <button className={`${s.btn} ${s.btnSm} ${s.btnPrimary}`} onClick={copyPickerLink}>
-                {pickerCopied ? 'Copied!' : 'Copy'}
-              </button>
+            {!offerModal.openEvents.length && (
+              <div className={s.empty} style={{ marginBottom: 12 }}>No events marked as "Needs staff" yet.</div>
+            )}
+            {offerModal.openEvents.length > 0 && (() => {
+              const visibleEvents = offerModal.openEvents.filter(ev => !offerRegionFilter || getParentRegion(ev.region) === offerRegionFilter)
+              const visibleIds = visibleEvents.map(ev => ev.id)
+              const allVisibleSelected = visibleIds.every(id => offerModal.selectedIds.includes(id))
+              return (
+                <div style={{ marginBottom: 12 }}>
+                  <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 8 }}>
+                    <select className={s.filterSelect} value={offerRegionFilter} onChange={e => setOfferRegionFilter(e.target.value)} style={{ flex: 1 }}>
+                      <option value="">All regions ({offerModal.openEvents.length})</option>
+                      {Object.keys(REGIONS)
+                        .filter(parent => offerModal.openEvents.some(ev => getParentRegion(ev.region) === parent))
+                        .map(parent => {
+                          const count = offerModal.openEvents.filter(ev => getParentRegion(ev.region) === parent).length
+                          return <option key={parent} value={parent}>{parent} ({count})</option>
+                        })}
+                    </select>
+                    <button className={`${s.btn} ${s.btnSm}`}
+                      onClick={() => {
+                        if (allVisibleSelected)
+                          setOfferModal(prev => ({ ...prev, selectedIds: prev.selectedIds.filter(id => !visibleIds.includes(id)) }))
+                        else
+                          setOfferModal(prev => ({ ...prev, selectedIds: [...new Set([...prev.selectedIds, ...visibleIds])] }))
+                      }}
+                    >
+                      {allVisibleSelected ? 'Deselect all' : 'Select all'}
+                    </button>
+                  </div>
+                  <div style={{ fontSize: 12, color: 'var(--gray-text)' }}>
+                    {offerModal.selectedIds.length} event{offerModal.selectedIds.length !== 1 ? 's' : ''} selected
+                  </div>
+                </div>
+              )
+            })()}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginBottom: 16 }}>
+              {offerModal.openEvents.filter(ev => !offerRegionFilter || getParentRegion(ev.region) === offerRegionFilter).map(ev => {
+                const checked = offerModal.selectedIds.includes(ev.id)
+                return (
+                  <label key={ev.id} className={s.offerEventRow} style={{ background: checked ? 'var(--mint)' : '' }}>
+                    <input type="checkbox" checked={checked} onChange={() => toggleOfferEvent(ev.id)} style={{ accentColor: 'var(--green)', width: 15, height: 15, flexShrink: 0 }} />
+                    <div>
+                      <div style={{ fontSize: 13, fontWeight: 600 }}>{ev.name}</div>
+                      <div style={{ fontSize: 12, color: 'var(--gray-text)' }}>{ev.date} &middot; {ev.location}</div>
+                    </div>
+                  </label>
+                )
+              })}
             </div>
+            {!offerModal.emailSent ? (
+              <div className={s.btnRow}>
+                <button className={`${s.btn} ${s.btnSm} ${s.btnPrimary}`} onClick={saveAndSendOffer} disabled={!offerModal.selectedIds.length || offerModal.emailSending}>
+                  {offerModal.emailSending ? 'Sending...' : `Send to ${offerModal.reg.fname} (${offerModal.reg.email})`}
+                </button>
+                <button className={`${s.btn} ${s.btnSm}`} onClick={() => setOfferModal(null)}>Cancel</button>
+              </div>
+            ) : (
+              <div>
+                <div style={{ background: '#e6f9f0', border: '1px solid #a5d6a7', borderRadius: 8, padding: '12px 16px', marginBottom: 12, fontSize: 13, color: '#253C32', fontWeight: 500 }}>
+                  ✓ Email sent to {offerModal.reg.fname} at {offerModal.reg.email}
+                </div>
+                <p style={{ fontSize: 12, color: 'var(--gray-text)', marginBottom: 6 }}>Share the link manually if needed:</p>
+                <div style={{ display: 'flex', gap: 6 }}>
+                  <input readOnly value={offerModal.link} style={{ flex: 1, padding: '8px 10px', fontSize: 12, border: '1px solid var(--gray-border)', borderRadius: 8, background: 'var(--hub-bg)', fontFamily: 'monospace' }} onClick={e => e.target.select()} />
+                  <button className={`${s.btn} ${s.btnSm}`} onClick={copyOfferLink}>{pickerCopied ? 'Copied!' : 'Copy'}</button>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Bulk message modal */}
+      {bulkModal && (
+        <div className={s.overlay} onClick={() => !bulkModal.sending && setBulkModal(null)}>
+          <div className={s.overlayCard} style={{ maxWidth: 480 }} onClick={e => e.stopPropagation()}>
+            <div className={s.modalHeader}>
+              <h3>Message region</h3>
+              <button className={`${s.btn} ${s.btnSm}`} onClick={() => setBulkModal(null)}>Close</button>
+            </div>
+            {bulkModal.sent ? (
+              <div style={{ background: '#e6f9f0', border: '1px solid #a5d6a7', borderRadius: 8, padding: '16px', fontSize: 14, color: '#253C32', fontWeight: 500, textAlign: 'center' }}>
+                ✓ Message sent to all staff in {bulkModal.region || 'all regions'}
+              </div>
+            ) : (
+              <>
+                <p style={{ fontSize: 13, color: 'var(--gray-text)', marginBottom: 16, lineHeight: 1.6 }}>
+                  Send a message to all accepted staff in a region. They'll see it in their hub and receive an email.
+                </p>
+                <div className={s.modalField} style={{ marginBottom: 12 }}>
+                  <label>Region</label>
+                  <select value={bulkModal.region} onChange={e => setBulkModal(prev => ({ ...prev, region: e.target.value }))}>
+                    <option value="">All regions ({confirmed.length} staff)</option>
+                    {[...regions].sort().map(r => {
+                      const count = confirmed.filter(c => getParentRegion(c.region) === r).length
+                      return <option key={r} value={r}>{r} ({count} staff)</option>
+                    })}
+                  </select>
+                </div>
+                <div className={s.modalField} style={{ marginBottom: 16 }}>
+                  <label>Message</label>
+                  <textarea
+                    rows={4}
+                    value={bulkModal.message}
+                    onChange={e => setBulkModal(prev => ({ ...prev, message: e.target.value }))}
+                    placeholder="e.g. Hey team! Just a reminder that events are coming up this weekend. Please make sure you've confirmed your availability..."
+                  />
+                </div>
+                <div style={{ fontSize: 12, color: 'var(--gray-text)', marginBottom: 12 }}>
+                  Will send to {confirmed.filter(r => !bulkModal.region || getParentRegion(r.region) === bulkModal.region).length} staff member{confirmed.filter(r => !bulkModal.region || getParentRegion(r.region) === bulkModal.region).length !== 1 ? 's' : ''}
+                </div>
+                <div className={s.btnRow}>
+                  <button className={`${s.btn} ${s.btnSm} ${s.btnPrimary}`} onClick={sendBulkMessage} disabled={!bulkModal.message.trim() || bulkModal.sending}>
+                    {bulkModal.sending ? 'Sending...' : 'Send message'}
+                  </button>
+                  <button className={`${s.btn} ${s.btnSm}`} onClick={() => setBulkModal(null)}>Cancel</button>
+                </div>
+              </>
+            )}
           </div>
         </div>
       )}
 
       {/* Message modal */}
-      {msgTarget && <MessageModal name={msgTarget.name} email={msgTarget.email} pickerToken={msgTarget.pickerToken} onClose={() => setMsgTarget(null)} />}
+      {msgTarget && <MessageModal name={msgTarget.name} email={msgTarget.email} pickerToken={msgTarget.pickerToken} coordRegion={coordRegion} onClose={() => setMsgTarget(null)} />}
 
-      <div style={{ marginBottom: '0.75rem' }}>
+      {/* Delete confirmation modal */}
+      {deleteTarget && (
+        <div className={s.overlay} onClick={() => setDeleteTarget(null)}>
+          <div className={s.overlayCard} style={{ maxWidth: 400 }} onClick={e => e.stopPropagation()}>
+            <div className={s.modalHeader}>
+              <h3>Remove from bench?</h3>
+              <button className={`${s.btn} ${s.btnSm}`} onClick={() => setDeleteTarget(null)}>Cancel</button>
+            </div>
+            <p style={{ fontSize: 14, color: 'var(--gray-text)', lineHeight: 1.6, margin: '0 0 20px' }}>
+              This will permanently remove <strong>{deleteTarget.fname} {deleteTarget.lname}</strong> and all their data. This cannot be undone.
+            </p>
+            <div className={s.btnRow}>
+              <button className={`${s.btn} ${s.btnSm} ${s.btnDanger}`} onClick={confirmDelete}>Yes, remove them</button>
+              <button className={`${s.btn} ${s.btnSm}`} onClick={() => setDeleteTarget(null)}>Cancel</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Toolbar */}
+      <div style={{ display: 'flex', gap: 8, marginBottom: '0.75rem', flexWrap: 'wrap' }}>
         <input
           className={s.searchInput}
+          style={{ flex: 1, minWidth: 200 }}
           type="text"
           placeholder="Search by name, email, or region..."
           value={search}
           onChange={e => setSearch(e.target.value)}
         />
+        <button className={`${s.btn} ${s.btnSm} ${s.btnPrimary}`} onClick={() => setBulkModal({ region: coordRegion || '', message: '', sending: false, sent: false })}>
+          📣 Message region
+        </button>
       </div>
 
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '.875rem' }}>
         <span className={s.secTitle} style={{ marginBottom: 0 }}>Staff by region</span>
-        <select
-          className={s.filterSelect}
-          value={regionFilter}
-          onChange={e => setRegionFilter(e.target.value)}
-        >
+        <select className={s.filterSelect} value={regionFilter} onChange={e => setRegionFilter(e.target.value)}>
           <option value="">All regions ({confirmed.length})</option>
           {Object.keys(REGIONS).map(parent => {
             const count = grouped[parent] ? grouped[parent].length : 0
-            return (
-              <option key={parent} value={parent}>{parent} ({count})</option>
-            )
+            return <option key={parent} value={parent}>{parent} ({count})</option>
           })}
         </select>
       </div>
@@ -281,27 +645,58 @@ export default function BenchTab({ registrations, events }) {
               {grouped[parent].map(r => {
                 const name = `${r.fname} ${r.lname}`
                 const sports = Array.isArray(r.sports) ? r.sports.join(', ') : r.sports
-                const eventsWorked = events.filter(e => Array.isArray(e.assigned) && e.assigned.includes(name)).length
+                const assignedEvents = events.filter(e => Array.isArray(e.assigned) && e.assigned.includes(name))
+                const reliability = reliabilityFor(name)
+                const reEngage = needsReEngagement(r)
 
                 return (
                   <div key={r.id} className={s.personRow}>
                     <div className={s.personInfo}>
-                      <div className={s.personName}>{name}</div>
-                      <div className={s.personDetail}>
-                        {[r.region, sports, r.email, r.phone].filter(Boolean).join(' \u00B7 ')}
+                      <div className={s.personName} style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                        {name}
+                        {reEngage && (
+                          <span title="No events offered in 30+ days" style={{ fontSize: 10, fontWeight: 700, background: '#fef3c7', color: '#92400e', border: '1px solid #fcd34d', borderRadius: 100, padding: '2px 8px', cursor: 'default' }}>
+                            Needs outreach
+                          </span>
+                        )}
                       </div>
                       <div className={s.personDetail}>
-                        {[
-                          r.availability,
-                          r.driving_distance && `Drives ${r.driving_distance.toLowerCase()}`,
-                          `${eventsWorked} event${eventsWorked !== 1 ? 's' : ''} assigned`,
-                        ].filter(Boolean).join(' \u00B7 ')}
+                        {[r.region, sports, r.email, r.phone].filter(Boolean).join(' · ')}
                       </div>
+                      <div className={s.personDetail}>
+                        {[r.availability, r.driving_distance && `Drives ${r.driving_distance.toLowerCase()}`].filter(Boolean).join(' · ')}
+                      </div>
+                      {reliability && (
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 4, fontSize: 12 }}>
+                          {reliability.avgRating && <StarDisplay value={reliability.avgRating} />}
+                          <span style={{ color: reliability.pct >= 80 ? 'var(--green)' : reliability.pct >= 60 ? '#f59e0b' : '#e74c3c', fontWeight: 600 }}>
+                            {reliability.pct}% reliable
+                          </span>
+                          <span style={{ color: 'var(--gray-text)' }}>({reliability.total} event{reliability.total !== 1 ? 's' : ''})</span>
+                        </div>
+                      )}
+                      {assignedEvents.length > 0 ? (
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, marginTop: 6 }}>
+                          {assignedEvents.map(e => (
+                            <span key={e.id} style={{ fontSize: 11, fontWeight: 500, background: 'var(--mint)', color: 'var(--turf)', border: '1px solid rgba(2,200,116,0.25)', borderRadius: 100, padding: '2px 10px' }}>
+                              {e.name} · {e.date}
+                            </span>
+                          ))}
+                        </div>
+                      ) : (
+                        <div style={{ fontSize: 11, color: 'var(--gray-text)', marginTop: 4 }}>No events assigned yet</div>
+                      )}
                     </div>
                     <div className={s.personActions}>
-                      <button className={`${s.btn} ${s.btnSm} ${s.btnPrimary}`} onClick={() => sendPickerLink(r)}>Send event picker</button>
-                      <button className={`${s.btn} ${s.btnSm} ${s.btnSuccess}`} onClick={() => openAssign(r)}>Assign to event</button>
-                      <button className={`${s.btn} ${s.btnSm}`} onClick={() => setMsgTarget({ name, email: r.email, pickerToken: r.picker_token })}>Message</button>
+                      <button className={`${s.btn} ${s.btnSm}`} onClick={() => { setNotesText(r.coordinator_notes || ''); setViewModal(r) }}>View application</button>
+                      <button className={`${s.btn} ${s.btnSm} ${s.btnPrimary}`} onClick={() => openOfferModal(r)}>Send open events</button>
+                      <button
+                        className={`${s.btn} ${s.btnSm} ${unreadByRecipient[name] ? s.btnUnread : ''}`}
+                        onClick={() => { markRead(name); setMsgTarget({ name, email: r.email, pickerToken: r.picker_token }) }}
+                      >
+                        {unreadByRecipient[name] ? `Message (${unreadByRecipient[name]})` : 'Message'}
+                      </button>
+                      <button className={`${s.btn} ${s.btnSm} ${s.btnDanger}`} onClick={() => setDeleteTarget(r)}>Remove</button>
                     </div>
                   </div>
                 )

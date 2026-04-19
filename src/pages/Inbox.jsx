@@ -21,6 +21,16 @@ export default function Inbox() {
 
   useEffect(() => {
     loadData()
+
+    // Real-time: auto-refresh when coordinator sends a new message
+    const channel = supabase
+      .channel(`inbox-${token}`)
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, () => {
+        loadData()
+      })
+      .subscribe()
+
+    return () => { supabase.removeChannel(channel) }
   }, [token])
 
   useEffect(() => {
@@ -69,10 +79,6 @@ export default function Inbox() {
     }
   }
 
-  async function refresh() {
-    const { data: result } = await supabase.rpc('get_inbox_by_token', { p_token: token })
-    if (result) setData(result)
-  }
 
   if (loading) {
     return (
@@ -134,7 +140,6 @@ export default function Inbox() {
         <div className={s.chatCard}>
           <div className={s.chatHeader}>
             <h3>Message &mdash; SidelineSwap Team</h3>
-            <button className={s.refreshBtnSm} onClick={refresh}>Refresh</button>
           </div>
 
           <div className={s.chatThread} ref={messagesEndRef}>

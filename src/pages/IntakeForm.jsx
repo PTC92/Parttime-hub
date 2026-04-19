@@ -26,6 +26,9 @@ export default function IntakeForm() {
   const [drivingDistance, setDrivingDistance] = useState('')
   const [soldOnline, setSoldOnline] = useState('')
   const [referralSource, setReferralSource] = useState('')
+  const [coverLetter, setCoverLetter] = useState('')
+  const [resumeFile, setResumeFile] = useState(null)
+  const [resumeError, setResumeError] = useState('')
 
   async function sendInboxLink() {
     if (!inboxEmail.trim() || inboxSending) return
@@ -53,13 +56,44 @@ export default function IntakeForm() {
     if (!region) errs.region = true
     if (!availability) errs.availability = true
     if (!drivingDistance) errs.drivingDistance = true
+    if (!coverLetter.trim()) errs.coverLetter = true
     setErrors(errs)
     return Object.keys(errs).length === 0
+  }
+
+  function handleResumeChange(e) {
+    const file = e.target.files[0]
+    if (!file) return
+    const allowed = ['application/pdf', 'application/msword', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document']
+    if (!allowed.includes(file.type)) {
+      setResumeError('Please upload a PDF or Word document.')
+      setResumeFile(null)
+      return
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      setResumeError('File must be under 5MB.')
+      setResumeFile(null)
+      return
+    }
+    setResumeError('')
+    setResumeFile(file)
   }
 
   async function handleSubmit() {
     if (!validate()) return
     setSubmitting(true)
+
+    // Upload resume if provided
+    let resumeUrl = null
+    if (resumeFile) {
+      const ext = resumeFile.name.split('.').pop()
+      const path = `${crypto.randomUUID()}.${ext}`
+      const { error: uploadError } = await supabase.storage.from('resumes').upload(path, resumeFile)
+      if (!uploadError) {
+        const { data: urlData } = supabase.storage.from('resumes').getPublicUrl(path)
+        resumeUrl = urlData?.publicUrl || null
+      }
+    }
 
     const { error } = await supabase.from('registrations').insert({
       fname: fname.trim(),
@@ -74,6 +108,8 @@ export default function IntakeForm() {
       sports_background: sportsBackground.trim(),
       sold_online: soldOnline,
       referral_source: referralSource,
+      cover_letter: coverLetter.trim() || null,
+      resume_url: resumeUrl,
     })
 
     if (error) {
@@ -313,6 +349,37 @@ export default function IntakeForm() {
             ))}
           </div>
           {errors.drivingDistance && <div className={s.radioErr}>Please select how far you're willing to drive.</div>}
+        </div>
+      </div>
+
+      {/* Cover letter + resume */}
+      <div className={s.secLabel}>Tell us more</div>
+      <div className={s.formCard}>
+        <div className={`${s.field} ${errors.coverLetter ? s.invalid : ''}`}>
+          <label>Why are you a good fit for this role?</label>
+          <textarea
+            value={coverLetter}
+            onChange={e => setCoverLetter(e.target.value)}
+            placeholder="Tell us a bit about yourself and why you're interested in working trade-in events..."
+            rows={5}
+          />
+          {errors.coverLetter && <div className={s.err}>Please tell us why you're a good fit.</div>}
+        </div>
+        <div className={s.field}>
+          <label>Resume <span className={s.optionalTag}>(PDF or Word, max 5MB — optional)</span></label>
+          <div className={s.fileUploadWrap}>
+            <label className={s.fileUploadLabel} htmlFor="resume-upload">
+              {resumeFile ? resumeFile.name : 'Choose file...'}
+            </label>
+            <input
+              id="resume-upload"
+              type="file"
+              accept=".pdf,.doc,.docx"
+              onChange={handleResumeChange}
+              className={s.fileInput}
+            />
+          </div>
+          {resumeError && <div className={s.err}>{resumeError}</div>}
         </div>
       </div>
 

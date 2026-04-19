@@ -1,0 +1,231 @@
+.sectionLabel {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: #999;
+  margin-bottom: 10px;
+}
+
+.emptySection {
+  background: #fafaf8;
+  border: 1px solid #e8e8e4;
+  border-radius: 12px;
+  padding: 1.5rem;
+  font-size: 14px;
+  color: #888;
+  text-align: center;
+  line-height: 1.6;
+  margin-bottom: 10px;
+}
+
+/* Shift schedule inside event card */
+.shiftList {
+  margin-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.shiftRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+}
+
+.shiftDay {
+  font-weight: 600;
+  color: #253C32;
+  min-width: 120px;
+}
+
+.shiftHours {
+  color: #555;
+  background: #f0fdf7;
+  border: 1px solid rgba(2, 200, 116, 0.2);
+  border-radius: 100px;
+  padding: 2px 10px;
+}
+
+.signedUpBadge {
+  flex-shrink: 0;
+  font-size: 12px;
+  font-weight: 700;
+  color: #02c874;
+  border: 1px solid rgba(2, 200, 116, 0.3);
+  border-radius: 8px;
+  padding: 6px 14px;
+  background: #f0fdf7;
+  white-space: nowrap;
+}
+
+.moreEventsLink {
+  display: block;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 600;
+  color: #253C32;
+  text-decoration: none;
+  margin-top: 12px;
+  padding: 10px;
+  border: 1px dashed #ccc;
+  border-radius: 10px;
+  transition: background 0.15s;
+}
+.moreEventsLink:hover { background: #f7f7f5; }
+
+/* Messages */
+.messageCard {
+  background: #fff;
+  border: 1px solid #e8e8e4;
+  border-radius: 14px;
+  overflow: hidden;
+}
+
+.thread {
+  padding: 16px;
+  max-height: 360px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.noMessages {
+  font-size: 13px;
+  color: #aaa;
+  text-align: center;
+  padding: 1.5rem 0;
+}
+
+.msgCoordWrap, .msgApplicantWrap {
+  display: flex;
+  flex-direction: column;
+}
+
+.msgCoordWrap { align-items: flex-start; }
+.msgApplicantWrap { align-items: flex-end; }
+
+.msgSender {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #aaa;
+  margin-bottom: 4px;
+}
+
+.msgCoord {
+  background: #f7f7f5;
+  border-radius: 0 12px 12px 12px;
+  padding: 10px 14px;
+  font-size: 14px;
+  color: #333;
+  line-height: 1.5;
+  max-width: 85%;
+}
+
+.msgApplicant {
+  background: #253C32;
+  color: #fff;
+  border-radius: 12px 12px 0 12px;
+  padding: 10px 14px;
+  font-size: 14px;
+  line-height: 1.5;
+  max-width: 85%;
+}
+
+.replyRow {
+  display: flex;
+  gap: 8px;
+  padding: 12px 16px;
+  border-top: 1px solid #f0f0ec;
+  background: #fafaf8;
+}
+
+.replyInput {
+  flex: 1;
+  padding: 10px 14px;
+  border: 1px solid #e8e8e4;
+  border-radius: 8px;
+  font-size: 14px;
+  color: #1a1a1a;
+  background: #fff;
+  outline: none;
+  font-family: inherit;
+}
+.replyInput:focus { border-color: #02c874; }
+
+.replyBtn {
+  padding: 10px 20px;
+  background: #02c874;
+  color: #fff;
+  border: none;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  font-family: inherit;
+  transition: background 0.15s;
+}
+.replyBtn:hover:not(:disabled) { background: #01a85e; }
+.replyBtn:disabled { background: #e8e8e4; color: #aaa; cursor: not-allowed; }
+
+/* Confirmation request banner */
+.confirmBanner {
+  margin-top: 12px;
+  padding: 12px 14px;
+  background: #fffbeb;
+  border: 1px solid #fcd34d;
+  border-radius: 10px;
+}
+
+.confirmQuestion {
+  font-size: 13px;
+  font-weight: 600;
+  color: #92400e;
+}
+
+.confirmBtn {
+  padding: 7px 16px;
+  background: #02c874;
+  color: #fff;
+  border: none;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  font-family: inherit;
+  transition: background 0.15s;
+}
+.confirmBtn:hover { background: #01a85e; }
+
+.declineBtn {
+  padding: 7px 16px;
+  background: #fff;
+  color: #e74c3c;
+  border: 1px solid #fca5a5;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  font-family: inherit;
+  transition: background 0.15s;
+}
+.declineBtn:hover { background: #fff5f5; }
+
+/* Withdraw button */
+.withdrawBtn {
+  padding: 5px 12px;
+  background: transparent;
+  color: #aaa;
+  border: 1px solid #e8e8e4;
+  border-radius: 8px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  font-family: inherit;
+  transition: all 0.15s;
+}
+.withdrawBtn:hover { color: #e74c3c; border-color: #fca5a5; background: #fff5f5; }

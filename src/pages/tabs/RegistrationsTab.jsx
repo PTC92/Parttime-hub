@@ -1,14 +1,20 @@
 import { useState } from 'react'
 import { supabase } from '../../supabaseClient'
+import { getParentRegion } from '../../constants/regions'
 import { acceptMessage } from '../../lib/messageTemplates'
 import s from '../HubPage.module.css'
 
-export default function RegistrationsTab({ registrations }) {
-  const [acceptModal, setAcceptModal] = useState(null) // { id, name, firstName }
+export default function RegistrationsTab({ registrations, coordRegion = null }) {
+  const [acceptModal, setAcceptModal] = useState(null)
+  const [viewModal, setViewModal] = useState(null) // full application view
   const [acceptMsg, setAcceptMsg] = useState('')
   const [search, setSearch] = useState('')
 
-  const pending = registrations.filter(r => r.status === 'pending')
+  const pending = registrations.filter(r => {
+    if (r.status !== 'pending') return false
+    if (coordRegion) return getParentRegion(r.region) === coordRegion
+    return true
+  })
 
   // Filter by search
   const filtered = pending.filter(r => {
@@ -45,7 +51,7 @@ export default function RegistrationsTab({ registrations }) {
 
     // Send acceptance email with inbox link (fire-and-forget)
     if (acceptMsg.trim()) {
-      const inboxUrl = `${window.location.origin}/inbox/${token}`
+      const inboxUrl = `${window.location.origin}/home/${token}`
       fetch('/api/send-accept', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -80,6 +86,63 @@ export default function RegistrationsTab({ registrations }) {
           onChange={e => setSearch(e.target.value)}
         />
       </div>
+
+      {/* View application modal */}
+      {viewModal && (
+        <div className={s.overlay} onClick={() => setViewModal(null)}>
+          <div className={s.overlayCard} style={{ maxWidth: 560, width: '100%' }} onClick={e => e.stopPropagation()}>
+            <div className={s.modalHeader}>
+              <h3>{viewModal.fname} {viewModal.lname} &mdash; Application</h3>
+              <button className={`${s.btn} ${s.btnSm}`} onClick={() => setViewModal(null)}>Close</button>
+            </div>
+            <div className={s.appDetailGrid}>
+              <div className={s.appSection}>
+                <div className={s.appSectionTitle}>Contact</div>
+                <div className={s.appRow}><span>Email</span><span>{viewModal.email}</span></div>
+                <div className={s.appRow}><span>Phone</span><span>{viewModal.phone}</span></div>
+                <div className={s.appRow}><span>Zip code</span><span>{viewModal.zip_code}</span></div>
+                <div className={s.appRow}><span>Region</span><span>{viewModal.region}</span></div>
+              </div>
+              <div className={s.appSection}>
+                <div className={s.appSectionTitle}>Availability</div>
+                <div className={s.appRow}><span>Schedule</span><span>{viewModal.availability || '—'}</span></div>
+                <div className={s.appRow}><span>Willing to drive</span><span>{viewModal.driving_distance || '—'}</span></div>
+              </div>
+              <div className={s.appSection}>
+                <div className={s.appSectionTitle}>Experience</div>
+                <div className={s.appRow}><span>Sports</span><span>{Array.isArray(viewModal.sports) ? viewModal.sports.join(', ') : (viewModal.sports || '—')}</span></div>
+                <div className={s.appRow}><span>Sold online before</span><span>{viewModal.sold_online || '—'}</span></div>
+                {viewModal.sports_background && (
+                  <div className={s.appRow} style={{ flexDirection: 'column', gap: 4 }}>
+                    <span>Sports background</span>
+                    <span style={{ color: 'var(--black)', fontStyle: 'italic' }}>&ldquo;{viewModal.sports_background}&rdquo;</span>
+                  </div>
+                )}
+              </div>
+              {viewModal.cover_letter && (
+                <div className={s.appSection}>
+                  <div className={s.appSectionTitle}>Cover letter</div>
+                  <div className={s.appCoverLetter}>{viewModal.cover_letter}</div>
+                </div>
+              )}
+              <div className={s.appSection}>
+                <div className={s.appSectionTitle}>Other</div>
+                <div className={s.appRow}><span>Heard about us</span><span>{viewModal.referral_source || '—'}</span></div>
+                {viewModal.resume_url && (
+                  <div className={s.appRow}>
+                    <span>Resume</span>
+                    <a href={viewModal.resume_url} target="_blank" rel="noopener noreferrer" className={s.resumeLink}>View resume &rarr;</a>
+                  </div>
+                )}
+              </div>
+            </div>
+            <div className={s.btnRow} style={{ marginTop: '1rem' }}>
+              <button className={`${s.btn} ${s.btnSm} ${s.btnSuccess}`} onClick={() => { setViewModal(null); openAccept(viewModal) }}>Accept</button>
+              <button className={`${s.btn} ${s.btnSm} ${s.btnDanger}`} onClick={() => { decline(viewModal.id); setViewModal(null) }}>Decline</button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Accept modal */}
       {acceptModal && (
@@ -138,6 +201,7 @@ export default function RegistrationsTab({ registrations }) {
                 )}
               </div>
               <div className={s.personActions}>
+                <button className={`${s.btn} ${s.btnSm} ${s.btnPrimary}`} onClick={() => setViewModal(r)}>View application</button>
                 <button className={`${s.btn} ${s.btnSm} ${s.btnSuccess}`} onClick={() => openAccept(r)}>Accept</button>
                 <button className={`${s.btn} ${s.btnSm} ${s.btnDanger}`} onClick={() => decline(r.id)}>Decline</button>
               </div>

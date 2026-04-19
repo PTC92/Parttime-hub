@@ -266,6 +266,10 @@
 .btnPrimary:hover { background: var(--green-dark); border-color: var(--green-dark); opacity: 1; }
 .btnSuccess { background: var(--green-badge-bg); color: var(--green-badge-text); border-color: #a5d6a7; }
 .btnSuccess:hover { background: #c8e6c9; }
+.btnDanger { background: #fff5f5; color: #c62828; border-color: #ffcdd2; }
+.btnDanger:hover { background: #ffebee; }
+.btnUnread { background: var(--turf); color: var(--white); border-color: var(--turf); font-weight: 700; }
+.btnUnread:hover { background: #1e3028; border-color: #1e3028; opacity: 1; }
 .btnDanger { background: var(--white); border-color: var(--red-border); color: var(--red); }
 .btnDanger:hover { background: var(--red-light); }
 
@@ -559,4 +563,90 @@
   max-width: 500px;
   max-height: 90vh;
   overflow-y: auto;
+}
+
+/* ======== APPLICATION DETAIL MODAL ======== */
+.appDetailGrid {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  margin-top: .5rem;
+}
+
+.appSection {
+  border: 1px solid var(--gray-border);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+
+.appSectionTitle {
+  background: var(--hub-bg);
+  padding: 6px 12px;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--gray-text);
+  border-bottom: 1px solid var(--gray-border);
+}
+
+.appRow {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 7px 12px;
+  font-size: 13px;
+  border-bottom: 1px solid var(--gray-border);
+}
+
+.appRow:last-child {
+  border-bottom: none;
+}
+
+.appRow span:first-child {
+  color: var(--gray-text);
+  flex-shrink: 0;
+  min-width: 120px;
+}
+
+.appRow span:last-child {
+  color: var(--black);
+  text-align: right;
+}
+
+.appCoverLetter {
+  padding: 10px 12px;
+  font-size: 13px;
+  line-height: 1.65;
+  color: var(--black);
+  white-space: pre-wrap;
+}
+
+.resumeLink {
+  color: var(--green);
+  font-weight: 600;
+  text-decoration: none;
+  font-size: 13px;
+}
+
+.resumeLink:hover {
+  text-decoration: underline;
+}
+
+/* ======== OFFER EVENTS MODAL ======== */
+.offerEventRow {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--gray-border);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: background 0.12s, border-color 0.12s;
+}
+
+.offerEventRow:hover {
+  border-color: var(--green);
+  background: rgba(2, 200, 116, 0.04);
 }

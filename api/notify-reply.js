@@ -23,20 +23,20 @@ const FALLBACK_EMAIL = 'events@sidelineswap.com'
 
 // Map sub-regions to parent regions (same as regions.js)
 const REGIONS = {
-  'New England (MA, NH, RI, VT, CT)': ['Newton / Needham','Framingham / Natick','Boston Metro','South Shore','North Shore','Worcester Area','Rhode Island','Connecticut','Southern NH','Vermont'],
-  'New Jersey (NJ)': ['Hoboken / Jersey City','Bergen County','Morris / Essex County','Central NJ','Woodbridge / Edison'],
-  'Long Island / NY Metro (NY, NJ, CT)': ['Long Island','Westchester / Rockland','White Plains / West Nyack','Fairfield County, CT','New Haven Area, CT'],
-  'Baltimore / DMV (MD, DC, VA)': ['Baltimore Metro','Frederick / Western MD','Annapolis','Northern Virginia','DC Metro','Central PA (Camp Hill / Harrisburg)'],
-  'Philadelphia (PA, S. NJ, DE)': ['Center City / South Philly','Main Line / West Suburbs','Bucks County','Delaware County','South Jersey / Cherry Hill','Princeton / Central NJ','Wilmington / Delaware'],
-  'Pittsburgh (W. PA, E. Ohio)': ['Downtown Pittsburgh','South Hills','North Hills','East Suburbs (Monroeville)','West Suburbs (Robinson)','Boardman / Youngstown, OH'],
-  'Detroit / Toledo (MI, N. Ohio)': ['Detroit Metro','Ann Arbor','Grand Rapids / W. Michigan','Toledo / NW Ohio','Strongsville / Cleveland, OH'],
-  'Chicago (IL, NW Indiana)': ['Downtown Chicago','North Suburbs (Evanston / Skokie)','West Suburbs (Naperville / Schaumburg)','South Suburbs (Orland Park / Tinley Park)','NW Indiana'],
-  'Houston / DFW (TX)': ['Houston Metro','Katy / West Houston','Sugar Land / SW Houston','The Woodlands / North Houston','Allen / DFW'],
-  'Colorado': ['Denver Metro','Boulder','Colorado Springs','Fort Collins','Littleton / Highlands Ranch'],
-  'Southern California (LA, OC)': ['LA Metro','Orange County (Irvine / Mission Viejo)','El Segundo / South Bay','Encinitas / North County SD'],
-  'San Diego': ['San Diego Metro','North County'],
-  'Toronto / Ontario (ON)': ['Toronto Metro / GTA','Mississauga / GTA West','Markham / GTA North','Oakville / Burlington','London / SW Ontario','Belleville / Eastern Ontario'],
-  'Montreal / Quebec (QC)': ['Montreal Metro','Dollard-des-Ormeaux','Gatineau / Ottawa'],
+  'New England (MA, NH, RI, VT, CT)': ['Suffolk County MA','Middlesex County MA','Norfolk County MA','Essex County MA','Plymouth County MA','Worcester County MA','Bristol County MA','Providence County RI','Hartford County CT','Fairfield County CT (New England)','Rockingham County NH','Hillsborough County NH','Chittenden County VT'],
+  'New Jersey (NJ)': ['Hudson County NJ','Bergen County NJ','Essex County NJ','Morris County NJ','Passaic County NJ','Union County NJ','Somerset County NJ','Middlesex County NJ','Richmond County NY (Staten Island)'],
+  'Long Island / NY Metro (NY, NJ, CT)': ['Nassau County NY','Suffolk County NY','Westchester County NY','Rockland County NY','Putnam County NY','Fairfield County CT','New Haven County CT'],
+  'Baltimore / DMV (MD, DC, VA)': ['Baltimore City MD','Baltimore County MD','Howard County MD','Anne Arundel County MD','Frederick County MD','Montgomery County MD','Prince George\'s County MD','Washington DC','Arlington County VA','Fairfax County VA','Loudoun County VA','Prince William County VA','York County PA','Cumberland County PA'],
+  'Philadelphia (PA, S. NJ, DE)': ['Philadelphia County PA','Delaware County PA','Chester County PA','Montgomery County PA','Bucks County PA','Camden County NJ','Burlington County NJ','Gloucester County NJ','Mercer County NJ','Monmouth County NJ','New Castle County DE'],
+  'Pittsburgh (W. PA, E. Ohio)': ['Allegheny County PA','Westmoreland County PA','Washington County PA','Beaver County PA','Butler County PA','Lawrence County PA','Fayette County PA','Mahoning County OH','Columbiana County OH','Trumbull County OH'],
+  'Detroit / Toledo (MI, N. Ohio)': ['Wayne County MI','Oakland County MI','Macomb County MI','Washtenaw County MI','Livingston County MI','Monroe County MI','Kent County MI','Ottawa County MI','Lucas County OH','Wood County OH','Cuyahoga County OH','Summit County OH'],
+  'Chicago (IL, NW Indiana)': ['Cook County IL','DuPage County IL','Lake County IL','Kane County IL','Will County IL','McHenry County IL','Kendall County IL','Lake County IN','Porter County IN'],
+  'Houston / DFW (TX)': ['Harris County TX','Fort Bend County TX','Montgomery County TX','Galveston County TX','Brazoria County TX','Dallas County TX','Collin County TX','Denton County TX','Tarrant County TX','Rockwall County TX'],
+  'Colorado': ['Denver County CO','Jefferson County CO','Arapahoe County CO','Adams County CO','Douglas County CO','Boulder County CO','Larimer County CO','El Paso County CO','Weld County CO','Broomfield County CO'],
+  'Southern California (LA, OC)': ['Los Angeles County CA','Orange County CA','San Bernardino County CA','Riverside County CA','Ventura County CA'],
+  'San Diego': ['San Diego County CA – North (Encinitas / Carlsbad)','San Diego County CA – Central (San Diego / La Mesa)','San Diego County CA – East (El Cajon / Santee)','San Diego County CA – South (Chula Vista / National City)'],
+  'Toronto / Ontario (ON)': ['City of Toronto ON','Peel Region ON (Mississauga / Brampton)','York Region ON (Markham / Vaughan)','Halton Region ON (Oakville / Burlington)','Durham Region ON (Oshawa / Pickering)','Hamilton-Wentworth ON','Middlesex County ON (London)','Hastings County ON (Belleville)'],
+  'Montreal / Quebec (QC)': ['Island of Montreal QC','Laval QC','Longueuil / Rive-Sud QC','Montérégie QC','Gatineau QC','Ottawa ON'],
 }
 
 function getParentRegion(subRegion) {
@@ -54,11 +54,18 @@ export default async function handler(req, res) {
 
   const isFromApplicant = direction === 'applicant_to_coordinator'
 
-  // Resolve recipient email
+  // Resolve recipient email and build deep-link chat URL
   let recipientEmail = toEmail
-  if (isFromApplicant && !recipientEmail && region) {
-    const parentRegion = getParentRegion(region)
-    recipientEmail = COORDINATOR_EMAILS[parentRegion] || FALLBACK_EMAIL
+  let finalChatUrl = chatUrl
+  if (isFromApplicant) {
+    if (region) {
+      const parentRegion = getParentRegion(region)
+      recipientEmail = COORDINATOR_EMAILS[parentRegion] || FALLBACK_EMAIL
+      finalChatUrl = `https://sidelineswap-hub.vercel.app/hub?tab=bench&region=${encodeURIComponent(parentRegion)}`
+    } else {
+      recipientEmail = FALLBACK_EMAIL
+      finalChatUrl = `https://sidelineswap-hub.vercel.app/hub?tab=bench`
+    }
   }
   if (!recipientEmail) return res.status(200).json({ skipped: true, reason: 'No recipient email' })
 
@@ -90,9 +97,9 @@ export default async function handler(req, res) {
             <div style="background: #f7f7f5; border-left: 3px solid #02c874; padding: 16px 20px; border-radius: 0 8px 8px 0; margin-bottom: 20px;">
               <p style="font-size: 15px; line-height: 1.65; color: #333; margin: 0; white-space: pre-wrap;">${message}</p>
             </div>
-            ${chatUrl ? `
+            ${finalChatUrl ? `
             <div style="text-align: center;">
-              <a href="${chatUrl}" style="display: inline-block; background: #02c874; color: #fff; text-decoration: none; padding: 14px 32px; border-radius: 8px; font-size: 15px; font-weight: 700; letter-spacing: 0.03em;">${buttonText}</a>
+              <a href="${finalChatUrl}" style="display: inline-block; background: #02c874; color: #fff; text-decoration: none; padding: 14px 32px; border-radius: 8px; font-size: 15px; font-weight: 700; letter-spacing: 0.03em;">${buttonText}</a>
             </div>` : ''}
           </div>
           <div style="text-align: center; padding: 20px 0 0; font-size: 12px; color: #999;">
