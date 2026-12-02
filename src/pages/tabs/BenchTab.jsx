@@ -5,9 +5,32 @@ import { useMessages } from '../../hooks/useMessages'
 import { useAuth } from '../../hooks/useAuth'
 import s from '../HubPage.module.css'
 
+const MONTHS = { Jan:0, Feb:1, Mar:2, Apr:3, May:4, Jun:5, Jul:6, Aug:7, Sep:8, Oct:9, Nov:10, Dec:11 }
+function parseEventStartDate(dateStr) {
+  if (!dateStr) return new Date(9999, 0)
+  const match = dateStr.match(/([A-Z][a-z]+)\s+(\d+)/)
+  if (!match) return new Date(9999, 0)
+  const [, month, day] = match
+  const monthIdx = MONTHS[month]
+  if (monthIdx === undefined) return new Date(9999, 0)
+  const year = new Date().getFullYear()
+  return new Date(year, monthIdx, parseInt(day))
+}
+function parseEventEndDate(dateStr) {
+  if (!dateStr) return new Date(0)
+  const multi = dateStr.match(/([A-Z][a-z]+)\s+\d+[-–](\d+)/)
+  if (multi) {
+    const [, month, endDay] = multi
+    const monthIdx = MONTHS[month]
+    if (monthIdx !== undefined) return new Date(new Date().getFullYear(), monthIdx, parseInt(endDay))
+  }
+  return parseEventStartDate(dateStr)
+}
+
 function regionLabel(region) {
   if (!region) return 'SidelineSwap Coordinator'
-  const short = region.replace(/\s*\(.*?\)/, '').trim()
+  const parent = getParentRegion(region)
+  const short = parent.replace(/\s*\(.*?\)/, '').trim()
   return `${short} Coordinator`
 }
 
@@ -20,7 +43,7 @@ function StarDisplay({ value }) {
   )
 }
 
-function MessageModal({ name, email, pickerToken, coordRegion, onClose }) {
+function MessageModal({ name, email, pickerToken, coordRegion, applicantRegion, onClose }) {
   const messages = useMessages(name)
   const [input, setInput] = useState('')
   const threadRef = useRef(null)
@@ -34,6 +57,14 @@ function MessageModal({ name, email, pickerToken, coordRegion, onClose }) {
     const msg = input.trim()
     await supabase.from('messages').insert({ recipient: name, from_coord: true, message: msg })
     setInput('')
+
+    // Clear "Needs outreach" badge since we've now contacted them
+    if (pickerToken) {
+      supabase.from('registrations')
+        .update({ last_offered_at: new Date().toISOString() })
+        .eq('picker_token', pickerToken)
+        .then(() => {})
+    }
 
     if (email && pickerToken) {
       fetch('/api/notify-reply', {
@@ -63,17 +94,30 @@ function MessageModal({ name, email, pickerToken, coordRegion, onClose }) {
           )}
           {messages.map(m => (
             <div key={m.id}>
-              <div className={s.msgSender}>{m.from_coord ? regionLabel(coordRegion) : name}</div>
+              <div className={s.msgSender}>{m.from_coord ? regionLabel(applicantRegion || coordRegion) : name}</div>
               <div className={`${s.msg} ${m.from_coord ? s.msgCoord : s.msgStaff}`}>{m.message}</div>
+              {m.created_at && (
+                <div style={{ fontSize: 10, color: 'var(--gray-text)', marginTop: 3, paddingLeft: 2 }}>
+                  {new Date(m.created_at).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}
+                </div>
+              )}
             </div>
           ))}
         </div>
-        <div className={s.msgInputRow}>
-          <input
+        <div className={s.msgInputRow} style={{ alignItems: 'flex-end' }}>
+          <textarea
             value={input}
-            onChange={e => setInput(e.target.value)}
-            onKeyDown={e => e.key === 'Enter' && send()}
-            placeholder="Type a message..."
+            onChange={e => {
+              setInput(e.target.value)
+              e.target.style.height = 'auto'
+              e.target.style.height = e.target.scrollHeight + 'px'
+            }}
+            onKeyDown={e => {
+              if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send() }
+            }}
+            placeholder="Type a message... (Enter to send, Shift+Enter for new line)"
+            rows={1}
+            style={{ flex: 1, resize: 'none', overflow: 'hidden', lineHeight: '1.5', fontFamily: 'inherit', fontSize: 13, padding: '8px 10px', border: '1px solid var(--gray-border)', borderRadius: 8, background: 'var(--hub-bg)', color: 'var(--black)', outline: 'none', minWidth: 0 }}
           />
           <button className={`${s.btn} ${s.btnPrimary} ${s.btnSm}`} onClick={send}>Send</button>
         </div>
@@ -82,7 +126,7 @@ function MessageModal({ name, email, pickerToken, coordRegion, onClose }) {
   )
 }
 
-export default function BenchTab({ registrations, events, unreadByRecipient = {}, markRead = () => {}, initialRegion = '', coordRegion: coordRegionProp = null }) {
+export default function BenchTab({ registrations, events, unreadByRecipient = {}, markRead = () => {}, initialRegion = '', coordRegion: coordRegionProp = null, onGoToEvents = () => {} }) {
   const { session } = useAuth()
   const sessionEmail = session?.user?.email || ''
   const coordRegion = COORDINATOR_REGION_MAP[sessionEmail] || coordRegionProp || null
@@ -94,6 +138,8 @@ export default function BenchTab({ registrations, events, unreadByRecipient = {}
   })
 
   const [msgTarget, setMsgTarget] = useState(null)
+  const [assignModal, setAssignModal] = useState(null) // { reg, events }
+  const [assignBusy, setAssignBusy] = useState(false)
   const [viewModal, setViewModal] = useState(null)
   const [offerModal, setOfferModal] = useState(null)
   const [offerRegionFilter, setOfferRegionFilter] = useState('')
@@ -110,6 +156,10 @@ export default function BenchTab({ registrations, events, unreadByRecipient = {}
 
   // Bulk message
   const [bulkModal, setBulkModal] = useState(null) // { region, message, sending, sent }
+
+  // Broadcast open events to all bench staff
+  const [broadcastModal, setBroadcastModal] = useState(null) // { openEvents, selectedIds, sending, sent }
+  const [broadcastRegion, setBroadcastRegion] = useState('')
 
   // Attendance / reliability
   const [attendance, setAttendance] = useState([])
@@ -136,10 +186,13 @@ export default function BenchTab({ registrations, events, unreadByRecipient = {}
     return days > 30
   }
 
-  const regions = new Set(confirmed.map(r => getParentRegion(r.region)))
+  const nowDay = new Date(); nowDay.setHours(0,0,0,0)
+  const benchMemberNames = new Set(confirmed.map(r => `${r.fname} ${r.lname}`))
   const staffedEvents = events.filter(e =>
-    Array.isArray(e.assigned) && e.assigned.length > 0 &&
-    (!coordRegion || getParentRegion(e.region) === coordRegion)
+    Array.isArray(e.assigned) &&
+    e.assigned.some(n => benchMemberNames.has(n)) &&
+    (!coordRegion || getParentRegion(e.region) === coordRegion) &&
+    parseEventEndDate(e.date) >= nowDay
   )
 
   const searched = confirmed.filter(r => {
@@ -156,15 +209,25 @@ export default function BenchTab({ registrations, events, unreadByRecipient = {}
     grouped[parent].push(r)
   })
 
+  // Only count regions that have staff currently visible in the list
+  const regions = new Set(
+    searched
+      .filter(r => !regionFilter || getParentRegion(r.region) === regionFilter)
+      .map(r => getParentRegion(r.region))
+  )
+
+  // Base on grouped so staff with any region format are always shown
   const visibleRegions = regionFilter
-    ? Object.keys(REGIONS).filter(p => p === regionFilter)
-    : Object.keys(REGIONS)
+    ? Object.keys(grouped).filter(p => p === regionFilter)
+    : Object.keys(grouped).sort()
 
   async function openOfferModal(reg) {
     setPickerCopied(false)
     const applicantRegion = getParentRegion(reg.region)
     setOfferRegionFilter(applicantRegion)
-    const openEvents = events.filter(e => e.needs_staff && getParentRegion(e.region) === applicantRegion)
+    const openEvents = events
+      .filter(e => e.needs_staff && getParentRegion(e.region) === applicantRegion)
+      .sort((a, b) => parseEventStartDate(a.date) - parseEventStartDate(b.date))
     const currentIds = Array.isArray(reg.offered_event_ids) ? reg.offered_event_ids : []
 
     let token = reg.picker_token
@@ -237,6 +300,12 @@ export default function BenchTab({ registrations, events, unreadByRecipient = {}
 
   async function confirmDelete() {
     if (!deleteTarget) return
+    const name = `${deleteTarget.fname} ${deleteTarget.lname}`
+    // Remove from any events they're assigned to
+    const assignedTo = events.filter(e => Array.isArray(e.assigned) && e.assigned.includes(name))
+    for (const ev of assignedTo) {
+      await supabase.from('events').update({ assigned: ev.assigned.filter(n => n !== name) }).eq('id', ev.id)
+    }
     await supabase.from('registrations').delete().eq('id', deleteTarget.id)
     setDeleteTarget(null)
   }
@@ -281,14 +350,101 @@ export default function BenchTab({ registrations, events, unreadByRecipient = {}
     setBulkModal(prev => ({ ...prev, sending: false, sent: true }))
   }
 
+  function openBroadcastModal() {
+    const today = new Date(); today.setHours(0,0,0,0)
+    const openEvents = events
+      .filter(e => e.needs_staff && (!coordRegion || getParentRegion(e.region) === coordRegion) && parseEventEndDate(e.date) >= today)
+      .sort((a, b) => parseEventStartDate(a.date) - parseEventStartDate(b.date))
+    setBroadcastRegion(coordRegion || '')
+    setBroadcastModal({ openEvents, selectedIds: openEvents.map(e => e.id), sending: false, sent: false })
+  }
+
+  async function sendBroadcast() {
+    if (!broadcastModal || broadcastModal.sending || !broadcastModal.selectedIds.length) return
+    setBroadcastModal(prev => ({ ...prev, sending: true }))
+
+    const selectedEvents = broadcastModal.openEvents.filter(e => broadcastModal.selectedIds.includes(e.id))
+    const eventLines = selectedEvents.map(e => `• ${e.name} (${e.date})`).join('\n')
+    const msgText = `📅 Hey! We have some upcoming events and wanted to check if you're available to work:\n\n${eventLines}\n\nVisit your hub to view details and request to work an event.`
+
+    const effectiveRegion = coordRegion || broadcastRegion
+    const staffToNotify = confirmed.filter(r =>
+      !effectiveRegion || getParentRegion(r.region) === effectiveRegion
+    )
+
+    const recipients = []
+    for (const r of staffToNotify) {
+      let token = r.picker_token
+      if (!token) {
+        token = crypto.randomUUID()
+        await supabase.from('registrations').update({ picker_token: token }).eq('id', r.id)
+      }
+      await supabase.from('registrations')
+        .update({ offered_event_ids: broadcastModal.selectedIds, last_offered_at: new Date().toISOString() })
+        .eq('id', r.id)
+
+      await supabase.from('messages').insert({
+        recipient: `${r.fname} ${r.lname}`,
+        from_coord: true,
+        message: msgText,
+      })
+
+      if (r.email) {
+        recipients.push({ fname: r.fname, email: r.email, hubUrl: `${window.location.origin}/home/${token}` })
+      }
+    }
+
+    fetch('/api/notify-bulk', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ recipients, message: msgText }),
+    }).catch(() => {})
+
+    setBroadcastModal(prev => ({ ...prev, sending: false, sent: true }))
+  }
+
+  function openAssignModal(reg) {
+    const name = `${reg.fname} ${reg.lname}`
+    const today = new Date(); today.setHours(0, 0, 0, 0)
+    const personRegion = getParentRegion(reg.region)
+    const available = events.filter(e =>
+      parseEventEndDate(e.date) >= today &&
+      (!personRegion || getParentRegion(e.region) === personRegion) &&
+      !(Array.isArray(e.assigned) && e.assigned.includes(name))
+    ).sort((a, b) => parseEventStartDate(a.date) - parseEventStartDate(b.date))
+    setAssignModal({ reg, events: available })
+  }
+
+  async function confirmAssign(ev) {
+    if (!assignModal || assignBusy) return
+    setAssignBusy(true)
+    const { reg } = assignModal
+    const name = `${reg.fname} ${reg.lname}`
+    const currentAssigned = Array.isArray(ev.assigned) ? ev.assigned : []
+    await supabase.from('events').update({ assigned: [...currentAssigned, name] }).eq('id', ev.id)
+    const msg = `Hey ${reg.fname}! We've gone ahead and marked you as confirmed for ${ev.name} on ${ev.date}. We'll be in touch with more details before the event. See you there! 🎉`
+    await supabase.from('messages').insert({ recipient: name, from_coord: true, message: msg })
+    if (reg.email && reg.picker_token) {
+      fetch('/api/notify-reply', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          toEmail: reg.email,
+          fromName: 'SidelineSwap',
+          message: msg,
+          chatUrl: `${window.location.origin}/home/${reg.picker_token}`,
+          direction: 'coordinator_to_applicant',
+        }),
+      }).catch(() => {})
+    }
+    setAssignBusy(false)
+    setAssignModal(null)
+  }
+
   return (
     <div>
       {/* Stat cards */}
       <div className={s.statGrid}>
-        <div className={s.statCard}>
-          <div className={s.statLabel}>On the bench</div>
-          <div className={s.statVal}>{confirmed.length}</div>
-        </div>
         <div className={s.statCard} style={{ cursor: 'pointer' }} onClick={() => setShowRegionsModal(true)}>
           <div className={s.statLabel}>Regions covered ↗</div>
           <div className={s.statVal}>{regions.size}</div>
@@ -380,6 +536,42 @@ export default function BenchTab({ registrations, events, unreadByRecipient = {}
         </div>
       )}
 
+      {/* Assign to event modal */}
+      {assignModal && (
+        <div className={s.overlay} onClick={() => setAssignModal(null)}>
+          <div className={s.overlayCard} style={{ maxWidth: 'min(95vw, 480px)' }} onClick={e => e.stopPropagation()}>
+            <div className={s.modalHeader}>
+              <h3>Assign {assignModal.reg.fname} to event</h3>
+              <button className={`${s.btn} ${s.btnSm}`} onClick={() => setAssignModal(null)}>Close</button>
+            </div>
+            <p style={{ fontSize: 13, color: 'var(--gray-text)', margin: '0 0 14px', lineHeight: 1.5 }}>
+              Select an upcoming event. They'll be marked as assigned and receive a message automatically.
+            </p>
+            {!assignModal.events.length && (
+              <div className={s.empty}>No upcoming events available in their region.</div>
+            )}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              {assignModal.events.map(ev => (
+                <div key={ev.id} style={{ border: '1px solid var(--gray-border)', borderRadius: 10, padding: '12px 14px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
+                  <div>
+                    <div style={{ fontWeight: 700, fontSize: 13, color: 'var(--black)' }}>{ev.name}</div>
+                    <div style={{ fontSize: 12, color: '#253C32', fontWeight: 600, marginTop: 2 }}>📅 {ev.date}</div>
+                    <div style={{ fontSize: 11, color: 'var(--gray-text)', marginTop: 1 }}>{ev.location}</div>
+                  </div>
+                  <button
+                    className={`${s.btn} ${s.btnSm} ${s.btnSuccess}`}
+                    onClick={() => confirmAssign(ev)}
+                    disabled={assignBusy}
+                  >
+                    {assignBusy ? 'Saving...' : 'Assign'}
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* View application modal */}
       {viewModal && (
         <div className={s.overlay} onClick={() => setViewModal(null)}>
@@ -393,11 +585,12 @@ export default function BenchTab({ registrations, events, unreadByRecipient = {}
                 <div className={s.appSectionTitle}>Contact</div>
                 <div className={s.appRow}><span>Email</span><span>{viewModal.email}</span></div>
                 <div className={s.appRow}><span>Phone</span><span>{viewModal.phone}</span></div>
+                <div className={s.appRow}><span>City</span><span>{[viewModal.city, viewModal.state].filter(Boolean).join(', ') || '—'}</span></div>
                 <div className={s.appRow}><span>Zip code</span><span>{viewModal.zip_code}</span></div>
                 <div className={s.appRow}><span>Region</span><span>{viewModal.region}</span></div>
               </div>
               <div className={s.appSection}>
-                <div className={s.appSectionTitle}>Availability</div>
+                <div className={s.appSectionTitle}>Weekend Availability</div>
                 <div className={s.appRow}><span>Schedule</span><span>{viewModal.availability || '—'}</span></div>
                 <div className={s.appRow}><span>Willing to drive</span><span>{viewModal.driving_distance || '—'}</span></div>
               </div>
@@ -461,7 +654,17 @@ export default function BenchTab({ registrations, events, unreadByRecipient = {}
               Select events to offer <strong>{offerModal.reg.fname} {offerModal.reg.lname}</strong>. They'll see only these events and can choose which to sign up for.
             </p>
             {!offerModal.openEvents.length && (
-              <div className={s.empty} style={{ marginBottom: 12 }}>No events marked as "Needs staff" yet.</div>
+              <div style={{ textAlign: 'center', padding: '20px 16px', background: 'var(--hub-bg)', borderRadius: 10, border: '1px solid var(--gray-border)', marginBottom: 16 }}>
+                <div style={{ fontSize: 13, color: 'var(--gray-text)', marginBottom: 12, lineHeight: 1.6 }}>
+                  No events in <strong>{getParentRegion(offerModal.reg.region)}</strong> are marked as "Needs staff" yet.
+                </div>
+                <button
+                  className={`${s.btn} ${s.btnPrimary} ${s.btnSm}`}
+                  onClick={() => { setOfferModal(null); onGoToEvents() }}
+                >
+                  Go to Events tab →
+                </button>
+              </div>
             )}
             {offerModal.openEvents.length > 0 && (() => {
               const visibleEvents = offerModal.openEvents.filter(ev => !offerRegionFilter || getParentRegion(ev.region) === offerRegionFilter)
@@ -533,6 +736,121 @@ export default function BenchTab({ registrations, events, unreadByRecipient = {}
         </div>
       )}
 
+      {/* Broadcast open events modal */}
+      {broadcastModal && (
+        <div className={s.overlay} onClick={() => !broadcastModal.sending && setBroadcastModal(null)}>
+          <div className={s.overlayCard} style={{ maxWidth: 500 }} onClick={e => e.stopPropagation()}>
+            <div className={s.modalHeader}>
+              <h3>Send open events to all staff</h3>
+              <button className={`${s.btn} ${s.btnSm}`} onClick={() => setBroadcastModal(null)}>Close</button>
+            </div>
+            {broadcastModal.sent ? (
+              <div style={{ background: '#e6f9f0', border: '1px solid #a5d6a7', borderRadius: 8, padding: '16px', fontSize: 14, color: '#253C32', fontWeight: 500, textAlign: 'center' }}>
+                ✓ Open events sent to all {confirmed.filter(r => !coordRegion || getParentRegion(r.region) === coordRegion).length} staff members
+              </div>
+            ) : (
+              <>
+                <p style={{ fontSize: 13, color: 'var(--gray-text)', marginBottom: 16, lineHeight: 1.6 }}>
+                  Select the events to broadcast. Every confirmed staff member{coordRegion ? ` in ${coordRegion}` : ''} will receive a message in their hub + an email with these events.
+                </p>
+                {!broadcastModal.openEvents.length ? (
+                  <div style={{ background: 'var(--hub-bg)', border: '1px solid var(--gray-border)', borderRadius: 10, padding: '20px 16px', textAlign: 'center', marginBottom: 16 }}>
+                    <div style={{ fontSize: 13, color: 'var(--gray-text)', lineHeight: 1.6 }}>
+                      No events are currently marked as "Needs staff."<br />Go to the Events tab to open events for staffing.
+                    </div>
+                  </div>
+                ) : (
+                  <>
+                    {!coordRegion && (() => {
+                      const broadcastRegions = [...new Set(broadcastModal.openEvents.map(e => getParentRegion(e.region)))].sort()
+                      return (
+                        <div className={s.modalField} style={{ marginBottom: 12 }}>
+                          <label>Filter by region</label>
+                          <select value={broadcastRegion} onChange={e => { setBroadcastRegion(e.target.value); setBroadcastModal(prev => ({ ...prev, selectedIds: [] })) }}>
+                            <option value="">All regions ({broadcastModal.openEvents.length} events)</option>
+                            {broadcastRegions.map(r => {
+                              const count = broadcastModal.openEvents.filter(e => getParentRegion(e.region) === r).length
+                              return <option key={r} value={r}>{r} ({count})</option>
+                            })}
+                          </select>
+                        </div>
+                      )
+                    })()}
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                      {(() => {
+                        const visibleEvents = broadcastModal.openEvents.filter(e => !broadcastRegion || getParentRegion(e.region) === broadcastRegion)
+                        const allSelected = visibleEvents.length > 0 && visibleEvents.every(e => broadcastModal.selectedIds.includes(e.id))
+                        return (
+                          <>
+                            <span style={{ fontSize: 12, color: 'var(--gray-text)' }}>
+                              {broadcastModal.selectedIds.length} event{broadcastModal.selectedIds.length !== 1 ? 's' : ''} selected
+                            </span>
+                            <button className={`${s.btn} ${s.btnSm}`} onClick={() => {
+                              const visibleIds = visibleEvents.map(e => e.id)
+                              setBroadcastModal(prev => ({
+                                ...prev,
+                                selectedIds: allSelected
+                                  ? prev.selectedIds.filter(id => !visibleIds.includes(id))
+                                  : [...new Set([...prev.selectedIds, ...visibleIds])],
+                              }))
+                            }}>
+                              {allSelected ? 'Deselect all' : 'Select all'}
+                            </button>
+                          </>
+                        )
+                      })()}
+                    </div>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginBottom: 16 }}>
+                      {broadcastModal.openEvents.filter(ev => !broadcastRegion || getParentRegion(ev.region) === broadcastRegion).map(ev => {
+                        const checked = broadcastModal.selectedIds.includes(ev.id)
+                        return (
+                          <label key={ev.id} className={s.offerEventRow} style={{ background: checked ? 'var(--mint)' : '' }}>
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={() => setBroadcastModal(prev => ({
+                                ...prev,
+                                selectedIds: checked
+                                  ? prev.selectedIds.filter(id => id !== ev.id)
+                                  : [...prev.selectedIds, ev.id],
+                              }))}
+                              style={{ accentColor: 'var(--green)', width: 15, height: 15, flexShrink: 0 }}
+                            />
+                            <div>
+                              <div style={{ fontSize: 13, fontWeight: 600 }}>{ev.name}</div>
+                              <div style={{ fontSize: 12, color: 'var(--gray-text)' }}>{ev.date} · {ev.location}</div>
+                            </div>
+                          </label>
+                        )
+                      })}
+                    </div>
+                    {(() => {
+                      const effectiveRegion = coordRegion || broadcastRegion
+                      const count = confirmed.filter(r => !effectiveRegion || getParentRegion(r.region) === effectiveRegion).length
+                      return (
+                        <div style={{ fontSize: 12, color: 'var(--gray-text)', marginBottom: 16 }}>
+                          Will send to <strong>{count} staff member{count !== 1 ? 's' : ''}</strong>{effectiveRegion ? ` in ${effectiveRegion}` : ''}
+                        </div>
+                      )
+                    })()}
+                    <div className={s.btnRow}>
+                      <button
+                        className={`${s.btn} ${s.btnSm} ${s.btnPrimary}`}
+                        onClick={sendBroadcast}
+                        disabled={!broadcastModal.selectedIds.length || broadcastModal.sending}
+                      >
+                        {broadcastModal.sending ? 'Sending...' : `📣 Send to all staff`}
+                      </button>
+                      <button className={`${s.btn} ${s.btnSm}`} onClick={() => setBroadcastModal(null)}>Cancel</button>
+                    </div>
+                  </>
+                )}
+              </>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* Bulk message modal */}
       {bulkModal && (
         <div className={s.overlay} onClick={() => !bulkModal.sending && setBulkModal(null)}>
@@ -585,7 +903,7 @@ export default function BenchTab({ registrations, events, unreadByRecipient = {}
       )}
 
       {/* Message modal */}
-      {msgTarget && <MessageModal name={msgTarget.name} email={msgTarget.email} pickerToken={msgTarget.pickerToken} coordRegion={coordRegion} onClose={() => setMsgTarget(null)} />}
+      {msgTarget && <MessageModal name={msgTarget.name} email={msgTarget.email} pickerToken={msgTarget.pickerToken} coordRegion={coordRegion} applicantRegion={msgTarget.region} onClose={() => setMsgTarget(null)} />}
 
       {/* Delete confirmation modal */}
       {deleteTarget && (
@@ -610,21 +928,24 @@ export default function BenchTab({ registrations, events, unreadByRecipient = {}
       <div style={{ display: 'flex', gap: 8, marginBottom: '0.75rem', flexWrap: 'wrap' }}>
         <input
           className={s.searchInput}
-          style={{ flex: 1, minWidth: 200 }}
+          style={{ flex: 1, minWidth: 0 }}
           type="text"
           placeholder="Search by name, email, or region..."
           value={search}
           onChange={e => setSearch(e.target.value)}
         />
-        <button className={`${s.btn} ${s.btnSm} ${s.btnPrimary}`} onClick={() => setBulkModal({ region: coordRegion || '', message: '', sending: false, sent: false })}>
-          📣 Message region
+        <button className={`${s.btn} ${s.btnSm}`} onClick={() => setBulkModal({ region: coordRegion || '', message: '', sending: false, sent: false })}>
+          💬 Message region
+        </button>
+        <button className={`${s.btn} ${s.btnSm} ${s.btnPrimary}`} onClick={openBroadcastModal}>
+          📣 Send open events to all
         </button>
       </div>
 
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '.875rem' }}>
         <span className={s.secTitle} style={{ marginBottom: 0 }}>Staff by region</span>
         <select className={s.filterSelect} value={regionFilter} onChange={e => setRegionFilter(e.target.value)}>
-          <option value="">All regions ({confirmed.length})</option>
+          <option value="">All regions</option>
           {Object.keys(REGIONS).map(parent => {
             const count = grouped[parent] ? grouped[parent].length : 0
             return <option key={parent} value={parent}>{parent} ({count})</option>
@@ -645,7 +966,8 @@ export default function BenchTab({ registrations, events, unreadByRecipient = {}
               {grouped[parent].map(r => {
                 const name = `${r.fname} ${r.lname}`
                 const sports = Array.isArray(r.sports) ? r.sports.join(', ') : r.sports
-                const assignedEvents = events.filter(e => Array.isArray(e.assigned) && e.assigned.includes(name))
+                const today = new Date(); today.setHours(0,0,0,0)
+                const assignedEvents = events.filter(e => Array.isArray(e.assigned) && e.assigned.includes(name) && parseEventEndDate(e.date) >= today)
                 const reliability = reliabilityFor(name)
                 const reEngage = needsReEngagement(r)
 
@@ -659,12 +981,6 @@ export default function BenchTab({ registrations, events, unreadByRecipient = {}
                             Needs outreach
                           </span>
                         )}
-                      </div>
-                      <div className={s.personDetail}>
-                        {[r.region, sports, r.email, r.phone].filter(Boolean).join(' · ')}
-                      </div>
-                      <div className={s.personDetail}>
-                        {[r.availability, r.driving_distance && `Drives ${r.driving_distance.toLowerCase()}`].filter(Boolean).join(' · ')}
                       </div>
                       {reliability && (
                         <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 4, fontSize: 12 }}>
@@ -690,9 +1006,10 @@ export default function BenchTab({ registrations, events, unreadByRecipient = {}
                     <div className={s.personActions}>
                       <button className={`${s.btn} ${s.btnSm}`} onClick={() => { setNotesText(r.coordinator_notes || ''); setViewModal(r) }}>View application</button>
                       <button className={`${s.btn} ${s.btnSm} ${s.btnPrimary}`} onClick={() => openOfferModal(r)}>Send open events</button>
+                      <button className={`${s.btn} ${s.btnSm} ${s.btnSuccess}`} onClick={() => openAssignModal(r)}>Assign to event</button>
                       <button
                         className={`${s.btn} ${s.btnSm} ${unreadByRecipient[name] ? s.btnUnread : ''}`}
-                        onClick={() => { markRead(name); setMsgTarget({ name, email: r.email, pickerToken: r.picker_token }) }}
+                        onClick={() => { markRead(name); setMsgTarget({ name, email: r.email, pickerToken: r.picker_token, region: r.region }) }}
                       >
                         {unreadByRecipient[name] ? `Message (${unreadByRecipient[name]})` : 'Message'}
                       </button>

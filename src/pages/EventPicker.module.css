@@ -336,16 +336,47 @@
 }
 
 /* ======== RESPONSIVE ======== */
-@media (max-width: 480px) {
+@media (max-width: 640px) {
+  .heroWrap {
+    padding: 2rem 1rem 1.75rem;
+  }
+
   .hero h1 {
-    font-size: 34px;
+    font-size: 30px;
+  }
+
+  .hero p {
+    font-size: 14px;
+  }
+
+  .statsBar {
+    padding: 0.75rem 1rem;
+  }
+
+  .statsInner {
+    gap: 1rem;
+  }
+
+  .page {
+    padding: 1rem 1rem 4rem;
   }
 
   .eventTop {
     flex-direction: column;
+    gap: 10px;
   }
 
-  .pickBtn {
+  .pickBtn, .pickBtnActive, .pickBtnDisabled {
     width: 100%;
+    justify-content: center;
+  }
+
+  .eventTags {
+    flex-wrap: wrap;
+  }
+
+  .footer {
+    padding: 1.5rem 0;
+    font-size: 12px;
   }
 }

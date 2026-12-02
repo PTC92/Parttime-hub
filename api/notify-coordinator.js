@@ -9,7 +9,7 @@ const COORDINATOR_EMAILS = {
   'New Jersey (NJ)': 'allen.melick@sidelineswap.com',
   'Long Island / NY Metro (NY, NJ, CT)': 'andrew.kiesecker@sidelineswap.com',
   'Baltimore / DMV (MD, DC, VA)': 'chris.craven@sidelineswap.com',
-  'Philadelphia (PA, S. NJ, DE)': 'sophia.szelag@sidelineswap.com',
+  'Philadelphia + South Jersey': 'sophia.szelag@sidelineswap.com',
   'Pittsburgh (W. PA, E. Ohio)': 'pat@sidelineswap.com',
   'Detroit / Toledo (MI, N. Ohio)': 'justin.cross@sidelineswap.com',
   'Chicago (IL, NW Indiana)': 'boris.panich@sidelineswap.com',
@@ -23,6 +23,8 @@ const COORDINATOR_EMAILS = {
 
 // Fallback email if region coordinator not set
 const FALLBACK_EMAIL = 'events@sidelineswap.com'
+// Admins always get CC'd on every application
+const ADMIN_EMAILS = ['pat@sidelineswap.com', 'parker.swartz@sidelineswap.com', 'brendan@sidelineswap.com']
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' })
@@ -36,9 +38,14 @@ export default async function handler(req, res) {
   const sportsStr = Array.isArray(sports) ? sports.join(', ') : sports || 'None selected'
 
   try {
+    const recipients = [coordinatorEmail]
+    for (const admin of ADMIN_EMAILS) {
+      if (!recipients.includes(admin)) recipients.push(admin)
+    }
+
     await resend.emails.send({
       from: 'SidelineSwap Hub <events@sidelineswap.com>',
-      to: coordinatorEmail,
+      to: recipients,
       subject: `New applicant in ${parentRegion}: ${fname} ${lname}`,
       html: `
         <div style="font-family: 'Helvetica Neue', Arial, sans-serif; max-width: 520px; margin: 0 auto; color: #1a1a1a;">
@@ -95,9 +102,10 @@ export default async function handler(req, res) {
       `,
     })
 
+    console.log(`[notify-coordinator] Sent to: ${recipients.join(', ')} | Region: ${parentRegion}`)
     return res.status(200).json({ success: true })
   } catch (err) {
-    console.error('Resend error:', err)
+    console.error('notify-coordinator Resend error:', err)
     return res.status(500).json({ error: 'Failed to send email' })
   }
 }

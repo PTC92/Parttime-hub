@@ -410,8 +410,8 @@
 .radioOption {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 12px 14px;
+  gap: 14px;
+  padding: 12px 16px;
   border: 1px solid var(--gray-border);
   border-radius: var(--radius-sm);
   background: var(--gray-bg);
@@ -427,11 +427,17 @@
 }
 
 .radioOption input[type="radio"] {
-  width: 16px;
-  height: 16px;
+  appearance: auto;
+  -webkit-appearance: radio;
+  width: 18px;
+  height: 18px;
+  min-width: 18px;
   accent-color: var(--green);
   flex-shrink: 0;
-  margin: 0;
+  margin: 0 12px 0 0;
+  cursor: pointer;
+  position: relative;
+  top: 0;
 }
 
 /* ======== SUBMIT BUTTON ======== */
@@ -633,4 +639,15 @@
   border-color: var(--green);
   background: rgba(2, 200, 116, 0.04);
   color: var(--black);
+}
+
+.followUp {
+  margin-top: 4px;
+  padding: 16px;
+  background: #f7f7f5;
+  border-radius: 10px;
+  border: 1px solid #e8e8e4;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
 }
