@@ -4,6 +4,7 @@ import { supabase } from '../supabaseClient'
 import { getParentRegion } from '../constants/regions'
 import s from './EventPicker.module.css'
 import hs from './ApplicantHome.module.css'
+import { dateFor, yearFor } from '../lib/eventDates'
 
 /* ── date helpers ── */
 const MONTHS = { Jan:0, Feb:1, Mar:2, Apr:3, May:4, Jun:5, Jul:6, Aug:7, Sep:8, Oct:9, Nov:10, Dec:11 }
@@ -12,14 +13,14 @@ function parseEventStartDate(dateStr) {
   const m = dateStr.match(/([A-Z][a-z]+)\s+(\d+)/)
   if (!m) return new Date(9999, 0)
   const idx = MONTHS[m[1]]
-  return idx !== undefined ? new Date(new Date().getFullYear(), idx, parseInt(m[2])) : new Date(9999, 0)
+  return idx !== undefined ? dateFor(idx, parseInt(m[2])) : new Date(9999, 0)
 }
 function parseEventEndDate(dateStr) {
   if (!dateStr) return new Date(0)
   const multi = dateStr.match(/([A-Z][a-z]+)\s+\d+[-–](\d+)/)
   if (multi) {
     const idx = MONTHS[multi[1]]
-    if (idx !== undefined) return new Date(new Date().getFullYear(), idx, parseInt(multi[2]))
+    if (idx !== undefined) return dateFor(idx, parseInt(multi[2]))
   }
   return parseEventStartDate(dateStr)
 }
@@ -28,7 +29,7 @@ function parseEventDays(dateStr) {
   if (!match) return []
   const [, month, startDate, endDate] = match
   const dayNames = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday']
-  const year = new Date().getFullYear()
+  const year = yearFor(MONTHS[month], parseInt(startDate))
   const monthIdx = MONTHS[month]
   if (monthIdx === undefined) return []
   const result = []

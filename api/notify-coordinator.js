@@ -17,6 +17,7 @@ const COORDINATOR_EMAILS = {
   'Colorado': '',
   'Southern California (LA, OC)': 'tyler.mort@sidelineswap.com',
   'San Diego': '',
+  'Northern California (SF Bay Area)': '',
   'Toronto / Ontario (ON)': 'evan.brooks@sidelineswap.com',
   'Montreal / Quebec (QC)': 'brett.everson@sidelineswap.com',
 }

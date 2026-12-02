@@ -111,6 +111,8 @@ export const REGIONS = {
     'Denton County TX',
     'Tarrant County TX',
     'Rockwall County TX',
+    'Williamson County TX',
+    'Travis County TX',
   ],
   'Colorado': [
     'Denver County CO',
@@ -136,6 +138,14 @@ export const REGIONS = {
     'San Diego County CA – Central (San Diego / La Mesa)',
     'San Diego County CA – East (El Cajon / Santee)',
     'San Diego County CA – South (Chula Vista / National City)',
+  ],
+  'Northern California (SF Bay Area)': [
+    'San Francisco County CA',
+    'San Mateo County CA',
+    'Santa Clara County CA',
+    'Alameda County CA',
+    'Contra Costa County CA',
+    'Marin County CA',
   ],
   'Toronto / Ontario (ON)': [
     'City of Toronto ON',
