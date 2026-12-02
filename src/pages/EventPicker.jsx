@@ -3,6 +3,7 @@ import { useParams } from 'react-router-dom'
 import { supabase } from '../supabaseClient'
 import { getParentRegion } from '../constants/regions'
 import s from './EventPicker.module.css'
+import { dateFor, yearFor } from '../lib/eventDates'
 
 const MONTHS = { Jan:0, Feb:1, Mar:2, Apr:3, May:4, Jun:5, Jul:6, Aug:7, Sep:8, Oct:9, Nov:10, Dec:11 }
 function parseEventStartDate(dateStr) {
@@ -12,7 +13,7 @@ function parseEventStartDate(dateStr) {
   const [, month, day] = match
   const monthIdx = MONTHS[month]
   if (monthIdx === undefined) return new Date(9999, 0)
-  return new Date(new Date().getFullYear(), monthIdx, parseInt(day))
+  return dateFor(monthIdx, parseInt(day))
 }
 function parseEventEndDate(dateStr) {
   if (!dateStr) return new Date(0)
@@ -21,7 +22,7 @@ function parseEventEndDate(dateStr) {
   if (multi) {
     const [, month, endDay] = multi
     const monthIdx = MONTHS[month]
-    if (monthIdx !== undefined) return new Date(new Date().getFullYear(), monthIdx, parseInt(endDay))
+    if (monthIdx !== undefined) return dateFor(monthIdx, parseInt(endDay))
   }
   return parseEventStartDate(dateStr)
 }
@@ -38,7 +39,7 @@ function parseEventDays(dateStr) {
   const [, month, startDate, endDate] = match
   const months = { Jan:0, Feb:1, Mar:2, Apr:3, May:4, Jun:5, Jul:6, Aug:7, Sep:8, Oct:9, Nov:10, Dec:11 }
   const dayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
-  const year = new Date().getFullYear()
+  const year = yearFor(months[month], parseInt(startDate))
   const monthIdx = months[month]
   if (monthIdx === undefined) return []
   const result = []

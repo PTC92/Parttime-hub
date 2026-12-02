@@ -26,10 +26,11 @@ const REGIONS = {
   'Pittsburgh (W. PA, E. Ohio)': ['Allegheny County PA','Westmoreland County PA','Washington County PA','Beaver County PA','Butler County PA','Lawrence County PA','Fayette County PA','Mahoning County OH','Columbiana County OH','Trumbull County OH'],
   'Detroit / Toledo (MI, N. Ohio)': ['Wayne County MI','Oakland County MI','Macomb County MI','Washtenaw County MI','Livingston County MI','Monroe County MI','Kent County MI','Ottawa County MI','Lucas County OH','Wood County OH','Cuyahoga County OH','Summit County OH'],
   'Chicago (IL, NW Indiana)': ['Cook County IL','DuPage County IL','Lake County IL','Kane County IL','Will County IL','McHenry County IL','Kendall County IL','Lake County IN','Porter County IN'],
-  'Houston / DFW (TX)': ['Harris County TX','Fort Bend County TX','Montgomery County TX','Galveston County TX','Brazoria County TX','Dallas County TX','Collin County TX','Denton County TX','Tarrant County TX','Rockwall County TX'],
+  'Houston / DFW (TX)': ['Harris County TX','Fort Bend County TX','Montgomery County TX','Galveston County TX','Brazoria County TX','Dallas County TX','Collin County TX','Denton County TX','Tarrant County TX','Rockwall County TX','Williamson County TX','Travis County TX'],
   'Colorado': ['Denver County CO','Jefferson County CO','Arapahoe County CO','Adams County CO','Douglas County CO','Boulder County CO','Larimer County CO','El Paso County CO','Weld County CO','Broomfield County CO'],
   'Southern California (LA, OC)': ['Los Angeles County CA','Orange County CA','San Bernardino County CA','Riverside County CA','Ventura County CA'],
   'San Diego': ['San Diego County CA – North (Encinitas / Carlsbad)','San Diego County CA – Central (San Diego / La Mesa)','San Diego County CA – East (El Cajon / Santee)','San Diego County CA – South (Chula Vista / National City)'],
+  'Northern California (SF Bay Area)': ['San Francisco County CA','San Mateo County CA','Santa Clara County CA','Alameda County CA','Contra Costa County CA','Marin County CA'],
   'Toronto / Ontario (ON)': ['City of Toronto ON','Peel Region ON (Mississauga / Brampton)','York Region ON (Markham / Vaughan)','Halton Region ON (Oakville / Burlington)','Durham Region ON (Oshawa / Pickering)','Hamilton-Wentworth ON','Middlesex County ON (London)','Hastings County ON (Belleville)'],
   'Montreal / Quebec (QC)': ['Island of Montreal QC','Laval QC','Longueuil / Rive-Sud QC','Montérégie QC','Gatineau QC','Ottawa ON'],
 }

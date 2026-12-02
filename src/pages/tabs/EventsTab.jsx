@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom'
 import { supabase } from '../../supabaseClient'
 import { REGIONS, getParentRegion } from '../../constants/regions'
 import s from '../HubPage.module.css'
+import { dateFor, yearFor } from '../../lib/eventDates'
 
 const MONTHS = { Jan:0, Feb:1, Mar:2, Apr:3, May:4, Jun:5, Jul:6, Aug:7, Sep:8, Oct:9, Nov:10, Dec:11 }
 
@@ -15,7 +16,7 @@ function isEventPast(dateStr) {
   const monthIdx = MONTHS[month]
   if (monthIdx === undefined) return false
   const lastDay = parseInt(end || start)
-  const year = new Date().getFullYear()
+  const year = yearFor(monthIdx, lastDay)
   return new Date(year, monthIdx, lastDay + 1) < new Date()
 }
 
@@ -27,7 +28,7 @@ function parseEventStartDate(dateStr) {
   const [, month, day] = match
   const monthIdx = MONTHS[month]
   if (monthIdx === undefined) return new Date(9999, 0)
-  return new Date(new Date().getFullYear(), monthIdx, parseInt(day))
+  return dateFor(monthIdx, parseInt(day))
 }
 
 function StarPicker({ value, onChange }) {
@@ -308,7 +309,7 @@ export default function EventsTab({ events, coordRegion = null }) {
     if (!match) return ''
     const monthIdx = MONTHS[match[1]]
     if (monthIdx === undefined) return ''
-    const year = new Date().getFullYear()
+    const year = yearFor(monthIdx, parseInt(match[2]))
     return `${year}-${String(monthIdx + 1).padStart(2, '0')}-${String(parseInt(match[2])).padStart(2, '0')}`
   }
 
@@ -324,7 +325,7 @@ export default function EventsTab({ events, coordRegion = null }) {
       if (!startMatch) return ''
       const monthIdx = MONTHS[startMatch[1]]
       if (monthIdx === undefined) return ''
-      const year = new Date().getFullYear()
+      const year = yearFor(monthIdx, endNum)
       return `${year}-${String(monthIdx + 1).padStart(2, '0')}-${String(endNum).padStart(2, '0')}`
     }
     // Full date like "Sun, Jun 1"
@@ -332,7 +333,7 @@ export default function EventsTab({ events, coordRegion = null }) {
     if (fullMatch) {
       const monthIdx = MONTHS[fullMatch[1]]
       if (monthIdx === undefined) return ''
-      const year = new Date().getFullYear()
+      const year = yearFor(monthIdx, parseInt(fullMatch[2]))
       return `${year}-${String(monthIdx + 1).padStart(2, '0')}-${String(parseInt(fullMatch[2])).padStart(2, '0')}`
     }
     return ''

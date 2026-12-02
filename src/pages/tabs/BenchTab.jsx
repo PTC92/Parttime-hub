@@ -4,6 +4,7 @@ import { REGIONS, getParentRegion, COORDINATOR_REGION_MAP } from '../../constant
 import { useMessages } from '../../hooks/useMessages'
 import { useAuth } from '../../hooks/useAuth'
 import s from '../HubPage.module.css'
+import { dateFor } from '../../lib/eventDates'
 
 const MONTHS = { Jan:0, Feb:1, Mar:2, Apr:3, May:4, Jun:5, Jul:6, Aug:7, Sep:8, Oct:9, Nov:10, Dec:11 }
 function parseEventStartDate(dateStr) {
@@ -13,8 +14,7 @@ function parseEventStartDate(dateStr) {
   const [, month, day] = match
   const monthIdx = MONTHS[month]
   if (monthIdx === undefined) return new Date(9999, 0)
-  const year = new Date().getFullYear()
-  return new Date(year, monthIdx, parseInt(day))
+  return dateFor(monthIdx, parseInt(day))
 }
 function parseEventEndDate(dateStr) {
   if (!dateStr) return new Date(0)
@@ -22,7 +22,7 @@ function parseEventEndDate(dateStr) {
   if (multi) {
     const [, month, endDay] = multi
     const monthIdx = MONTHS[month]
-    if (monthIdx !== undefined) return new Date(new Date().getFullYear(), monthIdx, parseInt(endDay))
+    if (monthIdx !== undefined) return dateFor(monthIdx, parseInt(endDay))
   }
   return parseEventStartDate(dateStr)
 }
