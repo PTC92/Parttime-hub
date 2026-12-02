@@ -7,7 +7,7 @@ const COORDINATOR_EMAILS = {
   'New Jersey (NJ)': 'allen.melick@sidelineswap.com',
   'Long Island / NY Metro (NY, NJ, CT)': 'andrew.kiesecker@sidelineswap.com',
   'Baltimore / DMV (MD, DC, VA)': 'chris.craven@sidelineswap.com',
-  'Philadelphia (PA, S. NJ, DE)': 'sophia.szelag@sidelineswap.com',
+  'Philadelphia + South Jersey': 'sophia.szelag@sidelineswap.com',
   'Pittsburgh (W. PA, E. Ohio)': 'pat@sidelineswap.com',
   'Detroit / Toledo (MI, N. Ohio)': 'justin.cross@sidelineswap.com',
   'Chicago (IL, NW Indiana)': 'boris.panich@sidelineswap.com',
@@ -27,7 +27,7 @@ const REGIONS = {
   'New Jersey (NJ)': ['Hudson County NJ','Bergen County NJ','Essex County NJ','Morris County NJ','Passaic County NJ','Union County NJ','Somerset County NJ','Middlesex County NJ','Richmond County NY (Staten Island)'],
   'Long Island / NY Metro (NY, NJ, CT)': ['Nassau County NY','Suffolk County NY','Westchester County NY','Rockland County NY','Putnam County NY','Fairfield County CT','New Haven County CT'],
   'Baltimore / DMV (MD, DC, VA)': ['Baltimore City MD','Baltimore County MD','Howard County MD','Anne Arundel County MD','Frederick County MD','Montgomery County MD','Prince George\'s County MD','Washington DC','Arlington County VA','Fairfax County VA','Loudoun County VA','Prince William County VA','York County PA','Cumberland County PA'],
-  'Philadelphia (PA, S. NJ, DE)': ['Philadelphia County PA','Delaware County PA','Chester County PA','Montgomery County PA','Bucks County PA','Camden County NJ','Burlington County NJ','Gloucester County NJ','Mercer County NJ','Monmouth County NJ','New Castle County DE'],
+  'Philadelphia + South Jersey': ['Philadelphia County PA','Delaware County PA','Chester County PA','Montgomery County PA','Bucks County PA','Camden County NJ','Burlington County NJ','Gloucester County NJ','Mercer County NJ','Monmouth County NJ','New Castle County DE'],
   'Pittsburgh (W. PA, E. Ohio)': ['Allegheny County PA','Westmoreland County PA','Washington County PA','Beaver County PA','Butler County PA','Lawrence County PA','Fayette County PA','Mahoning County OH','Columbiana County OH','Trumbull County OH'],
   'Detroit / Toledo (MI, N. Ohio)': ['Wayne County MI','Oakland County MI','Macomb County MI','Washtenaw County MI','Livingston County MI','Monroe County MI','Kent County MI','Ottawa County MI','Lucas County OH','Wood County OH','Cuyahoga County OH','Summit County OH'],
   'Chicago (IL, NW Indiana)': ['Cook County IL','DuPage County IL','Lake County IL','Kane County IL','Will County IL','McHenry County IL','Kendall County IL','Lake County IN','Porter County IN'],
@@ -50,6 +50,8 @@ export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' })
 
   const { toEmail, fromName, message, chatUrl, direction, region } = req.body
+  console.log('[notify-reply] received:', { direction, fromName, region, toEmail: toEmail || '(none)' })
+
   if (!fromName || !message) return res.status(400).json({ error: 'Missing fields' })
 
   const isFromApplicant = direction === 'applicant_to_coordinator'
@@ -61,13 +63,18 @@ export default async function handler(req, res) {
     if (region) {
       const parentRegion = getParentRegion(region)
       recipientEmail = COORDINATOR_EMAILS[parentRegion] || FALLBACK_EMAIL
+      console.log('[notify-reply] region:', region, '→ parent:', parentRegion, '→ recipient:', recipientEmail)
       finalChatUrl = `https://sidelineswap-hub.vercel.app/hub?tab=bench&region=${encodeURIComponent(parentRegion)}`
     } else {
       recipientEmail = FALLBACK_EMAIL
+      console.log('[notify-reply] no region, using fallback:', FALLBACK_EMAIL)
       finalChatUrl = `https://sidelineswap-hub.vercel.app/hub?tab=bench`
     }
   }
-  if (!recipientEmail) return res.status(200).json({ skipped: true, reason: 'No recipient email' })
+  if (!recipientEmail) {
+    console.log('[notify-reply] skipped — no recipient email')
+    return res.status(200).json({ skipped: true, reason: 'No recipient email' })
+  }
 
   const subject = isFromApplicant
     ? `New reply from ${fromName}`

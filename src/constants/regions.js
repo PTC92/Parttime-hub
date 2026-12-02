@@ -50,7 +50,7 @@ export const REGIONS = {
     'York County PA',
     'Cumberland County PA',
   ],
-  'Philadelphia (PA, S. NJ, DE)': [
+  'Philadelphia + South Jersey': [
     'Philadelphia County PA',
     'Delaware County PA',
     'Chester County PA',
@@ -157,8 +157,16 @@ export const REGIONS = {
   ],
 }
 
+// Legacy aliases for renamed regions (keeps old DB values working)
+const LEGACY_ALIASES = {
+  'Philadelphia (PA, S. NJ, DE)': 'Philadelphia + South Jersey',
+}
+
 export function getParentRegion(subRegion) {
+  if (!subRegion) return subRegion
+  if (LEGACY_ALIASES[subRegion]) return LEGACY_ALIASES[subRegion]
   for (const parent in REGIONS) {
+    if (parent === subRegion) return parent // already a parent region
     if (REGIONS[parent].includes(subRegion)) return parent
   }
   return subRegion
@@ -167,11 +175,13 @@ export function getParentRegion(subRegion) {
 // Maps coordinator email → parent region they manage
 // Emails with no region (empty string) = admin, sees all
 export const COORDINATOR_REGION_MAP = {
+  'pat@sidelineswap.com':             null, // admin
+  'parker.swartz@sidelineswap.com':   null, // admin
   'owen.harding@sidelineswap.com':    'New England (MA, NH, RI, VT, CT)',
   'allen.melick@sidelineswap.com':    'New Jersey (NJ)',
   'andrew.kiesecker@sidelineswap.com':'Long Island / NY Metro (NY, NJ, CT)',
   'chris.craven@sidelineswap.com':    'Baltimore / DMV (MD, DC, VA)',
-  'sophia.szelag@sidelineswap.com':   'Philadelphia (PA, S. NJ, DE)',
+  'sophia.szelag@sidelineswap.com':   'Philadelphia + South Jersey',
   'justin.cross@sidelineswap.com':    'Detroit / Toledo (MI, N. Ohio)',
   'boris.panich@sidelineswap.com':    'Chicago (IL, NW Indiana)',
   'lily.christiansen@sidelineswap.com':'Houston / DFW (TX)',

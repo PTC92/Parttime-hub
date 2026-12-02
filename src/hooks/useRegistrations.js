@@ -13,6 +13,14 @@ export function useRegistrations() {
         if (data) setRegistrations(data)
       })
 
+    function refetch() {
+      supabase
+        .from('registrations')
+        .select('*')
+        .order('created_at', { ascending: false })
+        .then(({ data }) => { if (data) setRegistrations(data) })
+    }
+
     const channel = supabase
       .channel('registrations-changes')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'registrations' }, (payload) => {
@@ -21,7 +29,8 @@ export function useRegistrations() {
         } else if (payload.eventType === 'UPDATE') {
           setRegistrations(prev => prev.map(r => r.id === payload.new.id ? payload.new : r))
         } else if (payload.eventType === 'DELETE') {
-          setRegistrations(prev => prev.filter(r => r.id !== payload.old.id))
+          // Full refetch on delete — more reliable than relying on payload.old
+          refetch()
         }
       })
       .subscribe()

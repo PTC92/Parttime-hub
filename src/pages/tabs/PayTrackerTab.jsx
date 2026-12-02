@@ -1,21 +1,33 @@
 import { useState } from 'react'
 import { supabase } from '../../supabaseClient'
+import { getParentRegion } from '../../constants/regions'
 import s from '../HubPage.module.css'
 
-export default function PayTrackerTab({ payLog, registrations, events }) {
+export default function PayTrackerTab({ payLog, registrations, events, coordRegion = null }) {
   const [showLog, setShowLog] = useState(false)
   const [logForm, setLogForm] = useState({ person: '', eventId: '', hours: '', rate: '20' })
 
-  const confirmed = registrations.filter(r => r.status === 'accepted')
+  const confirmed = registrations
+    .filter(r => r.status === 'accepted')
+    .filter(r => !coordRegion || getParentRegion(r.region) === coordRegion)
 
-  const totalHours = payLog.reduce((sum, p) => sum + parseFloat(p.hours), 0)
-  const totalPaid = payLog.reduce((sum, p) => sum + parseFloat(p.total), 0)
-  const staffPaid = new Set(payLog.map(p => p.person)).size
+  const regionEvents = coordRegion
+    ? events.filter(e => getParentRegion(e.region) === coordRegion)
+    : events
+
+  const confirmedNames = new Set(confirmed.map(r => `${r.fname} ${r.lname}`))
+  const filteredPayLog = coordRegion
+    ? payLog.filter(p => confirmedNames.has(p.person))
+    : payLog
+
+  const totalHours = filteredPayLog.reduce((sum, p) => sum + parseFloat(p.hours), 0)
+  const totalPaid = filteredPayLog.reduce((sum, p) => sum + parseFloat(p.total), 0)
+  const staffPaid = new Set(filteredPayLog.map(p => p.person)).size
 
   function openLog() {
     setLogForm({
       person: confirmed.length ? `${confirmed[0].fname} ${confirmed[0].lname}` : '',
-      eventId: events.length ? String(events[0].id) : '',
+      eventId: regionEvents.length ? String(regionEvents[0].id) : '',
       hours: '',
       rate: '20',
     })
@@ -23,7 +35,7 @@ export default function PayTrackerTab({ payLog, registrations, events }) {
   }
 
   async function logHours() {
-    const ev = events.find(e => String(e.id) === logForm.eventId)
+    const ev = regionEvents.find(e => String(e.id) === logForm.eventId)
     const hours = parseFloat(logForm.hours) || 0
     const rate = parseFloat(logForm.rate) || 20
     if (!logForm.person || !ev || !hours) return
@@ -70,7 +82,7 @@ export default function PayTrackerTab({ payLog, registrations, events }) {
             <div className={s.modalField}>
               <label>Event</label>
               <select value={logForm.eventId} onChange={e => setLogForm(prev => ({ ...prev, eventId: e.target.value }))}>
-                {events.map(ev => <option key={ev.id} value={ev.id}>{ev.name}</option>)}
+                {regionEvents.map(ev => <option key={ev.id} value={ev.id}>{ev.name}</option>)}
               </select>
             </div>
             <div className={s.fieldRow}>
@@ -98,10 +110,10 @@ export default function PayTrackerTab({ payLog, registrations, events }) {
           <span className={s.secTitle} style={{ marginBottom: 0 }}>Hours</span>
           <span className={s.secTitle} style={{ marginBottom: 0 }}>Total</span>
         </div>
-        {!payLog.length && (
+        {!filteredPayLog.length && (
           <div className={s.empty}>No hours logged yet. Use &ldquo;+ Log hours&rdquo; to add entries.</div>
         )}
-        {payLog.map(p => (
+        {filteredPayLog.map(p => (
           <div key={p.id} className={s.hoursRow}>
             <div style={{ fontWeight: 500 }}>{p.person}</div>
             <div style={{ color: 'var(--gray-text)', fontSize: 12 }}>{p.event_name}</div>

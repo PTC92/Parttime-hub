@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { supabase } from '../supabaseClient'
-import { REGIONS, getParentRegion } from '../constants/regions'
+import { REGIONS } from '../constants/regions'
 import { SPORTS } from '../constants/sports'
-import { AVAILABILITY_OPTIONS, DRIVING_OPTIONS, REFERRAL_SOURCES } from '../constants/options'
+import { DRIVING_OPTIONS, REFERRAL_SOURCES } from '../constants/options'
 import SuccessView from './SuccessView'
 import s from './IntakeForm.module.css'
 
@@ -18,13 +18,18 @@ export default function IntakeForm() {
   const [lname, setLname] = useState('')
   const [email, setEmail] = useState('')
   const [phone, setPhone] = useState('')
+  const [city, setCity] = useState('')
+  const [stateAbbr, setStateAbbr] = useState('')
   const [zipCode, setZipCode] = useState('')
+  const [parentRegion, setParentRegion] = useState('')
   const [region, setRegion] = useState('')
   const [sports, setSports] = useState([])
   const [sportsBackground, setSportsBackground] = useState('')
   const [availability, setAvailability] = useState('')
   const [drivingDistance, setDrivingDistance] = useState('')
   const [soldOnline, setSoldOnline] = useState('')
+  const [soldWhat, setSoldWhat] = useState('')
+  const [soldWhere, setSoldWhere] = useState('')
   const [referralSource, setReferralSource] = useState('')
   const [coverLetter, setCoverLetter] = useState('')
   const [resumeFile, setResumeFile] = useState(null)
@@ -52,6 +57,8 @@ export default function IntakeForm() {
     if (!lname.trim()) errs.lname = true
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) errs.email = true
     if (!phone.trim()) errs.phone = true
+    if (!city.trim()) errs.city = true
+    if (!stateAbbr.trim()) errs.stateAbbr = true
     if (!zipCode.trim()) errs.zipCode = true
     if (!region) errs.region = true
     if (!availability) errs.availability = true
@@ -100,13 +107,15 @@ export default function IntakeForm() {
       lname: lname.trim(),
       email: email.trim(),
       phone: phone.trim(),
+      city: city.trim(),
+      state: stateAbbr.trim().toUpperCase(),
       zip_code: zipCode.trim(),
       region,
       sports,
       availability,
       driving_distance: drivingDistance,
       sports_background: sportsBackground.trim(),
-      sold_online: soldOnline,
+      sold_online: soldOnline === 'Yes' ? `Yes — ${soldWhat} on ${soldWhere}` : soldOnline,
       referral_source: referralSource,
       cover_letter: coverLetter.trim() || null,
       resume_url: resumeUrl,
@@ -119,7 +128,6 @@ export default function IntakeForm() {
     }
 
     // Send emails in background (don't block the success screen)
-    const parentRegion = getParentRegion(region)
     fetch('/api/send-welcome', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -155,7 +163,7 @@ export default function IntakeForm() {
           <div className={s.heroInner}>
             <div className={s.top}>
               <div className={s.logo}><span className={s.logoDot} />SIDELINESWAP</div>
-              <span className={s.badge}>Staff Registration</span>
+              <span className={s.badge}>Event Crew Registration</span>
             </div>
           </div>
         </div>
@@ -172,12 +180,12 @@ export default function IntakeForm() {
         <div className={s.heroInner}>
           <div className={s.top}>
             <div className={s.logo}><span className={s.logoDot} />SIDELINESWAP</div>
-            <span className={s.badge}>Staff Registration</span>
+            <span className={s.badge}>Event Crew Registration</span>
           </div>
 
           <div className={s.hero}>
-            <h1>Join the <span>team.</span></h1>
-            <p>We're looking for part-time Trade-In Event Assistants across the country. Fill out the form below and we'll be in touch.</p>
+            <h1>Work <span>trade-in events.</span></h1>
+            <p>Pick up weekend trade-in events at retail partners across the country. Flexible, gig-based work, paid per event. Apply below and we'll reach out when an event pops up near you.</p>
             <button className={s.applyBtn} onClick={() => document.getElementById('form-start').scrollIntoView({ behavior: 'smooth' })}>
               Apply now &darr;
             </button>
@@ -200,8 +208,8 @@ export default function IntakeForm() {
             <div className={s.statLabel}>Events</div>
           </div>
           <div className={s.stat}>
-            <div className={s.statVal}>Flexible</div>
-            <div className={s.statLabel}>Schedule</div>
+            <div className={s.statVal}>1099</div>
+            <div className={s.statLabel}>Paid per event</div>
           </div>
         </div>
       </div>
@@ -210,15 +218,15 @@ export default function IntakeForm() {
 
       <div className={s.aboutCard}>
         <h3>About the role</h3>
-        <p>Join SidelineSwap as a <span className={s.highlight}>Trade-In Event Assistant</span> and help power the circular economy of sports.</p>
+        <p>Join the SidelineSwap event crew and help power the circular economy in sports. You'll work weekend trade-in events at major retail partners, photograph gear for our marketplace, and help customers turn old equipment into store credit.</p>
 
         <div className={s.jobSection}>
-          <h4>What the job entails</h4>
+          <h4>What you'll do</h4>
           <ul className={s.bulletList}>
             <li>Staff trade-in events at retail partners (Dick's Sporting Goods, MonkeySports, etc.)</li>
             <li>Photograph traded-in gear for the SidelineSwap marketplace</li>
-            <li>Manage event setup, signage, and breakdown</li>
             <li>Provide a great customer experience and answer product questions</li>
+            <li>Manage event setup, signage, and breakdown</li>
           </ul>
         </div>
 
@@ -226,15 +234,16 @@ export default function IntakeForm() {
           <h4>Qualifications</h4>
           <ul className={s.bulletList}>
             <li>Current or former athlete with strong sports gear knowledge</li>
-            <li>High school or college student looking for flexible part-time work</li>
+            <li>High school or college student looking for flexible weekend gig work</li>
             <li>Reliable, personable, and comfortable talking to customers</li>
             <li>Able to lift and organize gear (up to 30 lbs)</li>
             <li>Has reliable transportation to event locations</li>
-            <li>Smartphone required for photography and check-in</li>
+
           </ul>
         </div>
 
-        <div className={s.payLine}>$15–$20/hr &middot; Flexible scheduling &middot; Weekends</div>
+        <p style={{ fontSize: 13, color: 'var(--gray-text)', lineHeight: 1.6, margin: '0 0 12px' }}>Heads up on how this works: you're engaged as a 1099 independent contractor on a per-event basis. You pick up the events you want, and you're paid for each one you work.</p>
+        <div className={s.payLine}>$15–$20/hr &middot; Paid per event &middot; Weekends &middot; 1099</div>
       </div>
 
       {/* Personal Info */}
@@ -263,6 +272,18 @@ export default function IntakeForm() {
           {errors.phone && <div className={s.err}>Required</div>}
         </div>
         <div className={s.row}>
+          <div className={`${s.field} ${errors.city ? s.invalid : ''}`} style={{ flex: 2 }}>
+            <label>City</label>
+            <input value={city} onChange={e => setCity(e.target.value)} placeholder="Boston" />
+            {errors.city && <div className={s.err}>Required</div>}
+          </div>
+          <div className={`${s.field} ${errors.stateAbbr ? s.invalid : ''}`} style={{ flex: 1 }}>
+            <label>State</label>
+            <input value={stateAbbr} onChange={e => setStateAbbr(e.target.value)} placeholder="MA" maxLength={2} style={{ textTransform: 'uppercase' }} />
+            {errors.stateAbbr && <div className={s.err}>Required</div>}
+          </div>
+        </div>
+        <div className={s.row}>
           <div className={`${s.field} ${errors.zipCode ? s.invalid : ''}`}>
             <label>Zip code</label>
             <input inputMode="numeric" maxLength={10} value={zipCode} onChange={e => setZipCode(e.target.value)} placeholder="02459" />
@@ -270,16 +291,62 @@ export default function IntakeForm() {
           </div>
           <div className={`${s.field} ${errors.region ? s.invalid : ''}`}>
             <label>Your region</label>
-            <select value={region} onChange={e => setRegion(e.target.value)}>
-              <option value="">Select your area...</option>
-              {Object.entries(REGIONS).map(([parent, subs]) => (
-                <optgroup key={parent} label={parent}>
-                  {subs.map(sub => <option key={sub} value={sub}>{sub}</option>)}
-                </optgroup>
+            <select
+              value={parentRegion}
+              onChange={e => { setParentRegion(e.target.value); setRegion('') }}
+            >
+              <option value="">Select your region...</option>
+              {Object.keys(REGIONS).map(parent => (
+                <option key={parent} value={parent}>{parent}</option>
               ))}
             </select>
+            {parentRegion && (
+              <select
+                value={region}
+                onChange={e => setRegion(e.target.value)}
+                style={{ marginTop: 8 }}
+              >
+                <option value="">Select your county...</option>
+                <option value={parentRegion}>📍 All of {parentRegion}</option>
+                <option disabled>──────────────</option>
+                {REGIONS[parentRegion].map(sub => (
+                  <option key={sub} value={sub}>{sub}</option>
+                ))}
+              </select>
+            )}
             {errors.region && <div className={s.err}>Required</div>}
           </div>
+        </div>
+      </div>
+
+      {/* Tell us more — moved up, resume first */}
+      <div className={s.secLabel}>Tell us more</div>
+      <div className={s.formCard}>
+        <div className={s.field}>
+          <label>Resume <span className={s.optionalTag}>(PDF or Word, max 5MB — optional)</span></label>
+          <div className={s.fileUploadWrap}>
+            <label className={s.fileUploadLabel} htmlFor="resume-upload">
+              {resumeFile ? resumeFile.name : 'Choose file...'}
+            </label>
+            <input
+              id="resume-upload"
+              type="file"
+              accept=".pdf,.doc,.docx"
+              onChange={handleResumeChange}
+              className={s.fileInput}
+            />
+          </div>
+          {resumeError && <div className={s.err}>{resumeError}</div>}
+        </div>
+        <div className={`${s.field} ${errors.coverLetter ? s.invalid : ''}`}>
+          <label>Why are you a good fit for this role?</label>
+          <textarea
+            value={coverLetter}
+            onChange={e => setCoverLetter(e.target.value)}
+            placeholder="Tell us a bit about yourself and why you're interested in working trade-in events..."
+            rows={5}
+          />
+          {errors.coverLetter && <div className={s.err}>Please tell us why you're a good fit.</div>}
         </div>
       </div>
 
@@ -315,9 +382,9 @@ export default function IntakeForm() {
       <div className={s.secLabel}>Availability</div>
       <div className={s.formCard}>
         <div className={s.field}>
-          <label>How often are you available?</label>
+          <label>How many weekends a month are you available?</label>
           <div className={s.radioGroup}>
-            {AVAILABILITY_OPTIONS.map(opt => (
+            {['1–2 a month', '2–4 a month', 'Most weekends'].map(opt => (
               <label key={opt} className={s.radioOption}>
                 <input
                   type="radio"
@@ -352,37 +419,6 @@ export default function IntakeForm() {
         </div>
       </div>
 
-      {/* Cover letter + resume */}
-      <div className={s.secLabel}>Tell us more</div>
-      <div className={s.formCard}>
-        <div className={`${s.field} ${errors.coverLetter ? s.invalid : ''}`}>
-          <label>Why are you a good fit for this role?</label>
-          <textarea
-            value={coverLetter}
-            onChange={e => setCoverLetter(e.target.value)}
-            placeholder="Tell us a bit about yourself and why you're interested in working trade-in events..."
-            rows={5}
-          />
-          {errors.coverLetter && <div className={s.err}>Please tell us why you're a good fit.</div>}
-        </div>
-        <div className={s.field}>
-          <label>Resume <span className={s.optionalTag}>(PDF or Word, max 5MB — optional)</span></label>
-          <div className={s.fileUploadWrap}>
-            <label className={s.fileUploadLabel} htmlFor="resume-upload">
-              {resumeFile ? resumeFile.name : 'Choose file...'}
-            </label>
-            <input
-              id="resume-upload"
-              type="file"
-              accept=".pdf,.doc,.docx"
-              onChange={handleResumeChange}
-              className={s.fileInput}
-            />
-          </div>
-          {resumeError && <div className={s.err}>{resumeError}</div>}
-        </div>
-      </div>
-
       {/* Selling experience */}
       <div className={s.secLabel}>Experience</div>
       <div className={s.formCard}>
@@ -396,13 +432,33 @@ export default function IntakeForm() {
                   name="sold_online"
                   value={opt}
                   checked={soldOnline === opt}
-                  onChange={() => setSoldOnline(opt)}
+                  onChange={() => { setSoldOnline(opt); if (opt === 'No') { setSoldWhat(''); setSoldWhere('') } }}
                 />
                 {opt}
               </label>
             ))}
           </div>
         </div>
+        {soldOnline === 'Yes' && (
+          <div className={s.followUp}>
+            <div className={s.field}>
+              <label>What did you sell?</label>
+              <input
+                value={soldWhat}
+                onChange={e => setSoldWhat(e.target.value)}
+                placeholder="e.g. hockey gear, baseball equipment, sneakers..."
+              />
+            </div>
+            <div className={s.field}>
+              <label>Where did you sell it?</label>
+              <input
+                value={soldWhere}
+                onChange={e => setSoldWhere(e.target.value)}
+                placeholder="e.g. SidelineSwap, eBay, Facebook Marketplace..."
+              />
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Referral */}
@@ -428,7 +484,7 @@ export default function IntakeForm() {
       </div>
 
       <div className={s.inboxLookup}>
-        <div className={s.inboxLookupTitle}>Already on the team?</div>
+        <div className={s.inboxLookupTitle}>Already on the crew?</div>
         <p>Enter your email to get a link to your message inbox.</p>
         {inboxSent ? (
           <div className={s.inboxSentMsg}>If you have an account, a link has been sent to your email.</div>
